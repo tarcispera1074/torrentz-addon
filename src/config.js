@@ -39,7 +39,11 @@ const PROVIDER_ALIASES = {
   'sukebei-nyaa': 'sukebei',
   tokyotosho: 'tokyotosho',
   ffjav: 'ffjav',
-  'ff-jav': 'ffjav'
+  'ff-jav': 'ffjav',
+  rutracker: 'rutracker',
+  'rutracker.org': 'rutracker',
+  pornolab: 'pornolab',
+  'pornolab.net': 'pornolab'
 };
 
 const DEBRID_PROVIDERS = new Set([

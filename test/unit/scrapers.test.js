@@ -183,3 +183,85 @@ test('a hanging provider cannot hold the whole search past the deadline', async 
     x1337.search = originalX1337;
   }
 });
+
+test('RuTracker and PornoLab providers are registered', () => {
+  const { SCRAPERS } = require('../../src/scrapers');
+  for (const provider of ['rutracker', 'pornolab']) {
+    assert.equal(typeof SCRAPERS[provider].search, 'function', provider);
+  }
+});
+
+test('TorrentPier scrapers return empty array without auth cookie or credentials', async () => {
+  const rutracker = require('../../src/scrapers/rutracker');
+  const pornolab = require('../../src/scrapers/pornolab');
+  const saved = {
+    RUTRACKER_COOKIE: process.env.RUTRACKER_COOKIE,
+    RUTRACKER_USER: process.env.RUTRACKER_USER,
+    RUTRACKER_PASS: process.env.RUTRACKER_PASS,
+    PORNOLAB_COOKIE: process.env.PORNOLAB_COOKIE,
+    PORNOLAB_USER: process.env.PORNOLAB_USER,
+    PORNOLAB_PASS: process.env.PORNOLAB_PASS
+  };
+  for (const k of Object.keys(saved)) delete process.env[k];
+
+  try {
+    assert.deepEqual(await rutracker.search('Inception'), []);
+    assert.deepEqual(await pornolab.search('Test'), []);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v !== undefined) process.env[k] = v;
+    }
+  }
+});
+
+test('RuTracker and PornoLab parse tracker.php rows and topic magnet links', async () => {
+  const rutracker = require('../../src/scrapers/rutracker');
+  const pornolab = require('../../src/scrapers/pornolab');
+  const prevRt = process.env.RUTRACKER_COOKIE;
+  const prevPl = process.env.PORNOLAB_COOKIE;
+  process.env.RUTRACKER_COOKIE = 'bb_session=test';
+  process.env.PORNOLAB_COOKIE = 'bb_session=test';
+
+  const searchHtml = `
+    <table id="tor-tbl">
+      <tbody>
+        <tr class="tCenter hl-tr">
+          <td class="t-title-col"><a class="med tLink" href="viewtopic.php?t=12345">Sample.Release.2026.1080p</a></td>
+          <td class="tor-size"><u>2147483648</u><a class="tr-dl">2.00 GB</a></td>
+          <td><b class="seedmed">88</b></td>
+        </tr>
+      </tbody>
+    </table>
+  `;
+  const detailHtml = `
+    <div class="attach">
+      <a class="magnet-link" href="magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Sample">Magnet</a>
+    </div>
+  `;
+
+  const restore = installAdapter(config => ({
+    status: 200,
+    data: String(config.url).includes('tracker.php') ? searchHtml : detailHtml
+  }));
+
+  try {
+    const rtResults = await rutracker.search('Sample');
+    assert.equal(rtResults.length, 1);
+    assert.equal(rtResults[0].rawTitle, 'Sample.Release.2026.1080p');
+    assert.equal(rtResults[0].infoHash, '0123456789abcdef0123456789abcdef01234567');
+    assert.equal(rtResults[0].sizeBytes, 2147483648);
+    assert.equal(rtResults[0].seeders, 88);
+    assert.equal(rtResults[0].source, 'RuTracker');
+
+    const plResults = await pornolab.search('Sample');
+    assert.equal(plResults.length, 1);
+    assert.equal(plResults[0].source, 'PornoLab');
+    assert.equal(plResults[0].infoHash, '0123456789abcdef0123456789abcdef01234567');
+  } finally {
+    restore();
+    if (prevRt === undefined) delete process.env.RUTRACKER_COOKIE;
+    else process.env.RUTRACKER_COOKIE = prevRt;
+    if (prevPl === undefined) delete process.env.PORNOLAB_COOKIE;
+    else process.env.PORNOLAB_COOKIE = prevPl;
+  }
+});

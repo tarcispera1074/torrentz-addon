@@ -13,6 +13,8 @@ const pornrips = require('./pornrips');
 const sukebei = require('./sukebei');
 const tokyotosho = require('./tokyotosho');
 const ffjav = require('./ffjav');
+const rutracker = require('./rutracker');
+const pornolab = require('./pornolab');
 
 const SCRAPERS = {
   thepiratebay: tpb,
@@ -31,6 +33,8 @@ const SCRAPERS = {
   sukebei,
   tokyotosho,
   ffjav,
+  rutracker,
+  pornolab,
 };
 
 const DEFAULT_SEARCH_TIMEOUT_MS = 18000;
