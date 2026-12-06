@@ -1,4 +1,4 @@
-const { DEFAULT_CONFIG } = require('./config');
+const { DEFAULT_CONFIG, getActiveDebridConfigs } = require('./config');
 const debrid = require('./debrid');
 const { TUBE_SITES } = require('./streaming/tube-sites');
 
@@ -32,9 +32,19 @@ function createManifest(config = DEFAULT_CONFIG) {
   const description = 'Adult scene metadata with torrent results from enabled providers';
   const types = ['movie'];
 
-  if (config.debridProvider) {
-    const prov = debrid.getProvider(config.debridProvider);
-    name += ` [${prov ? prov.name : config.debridProvider.toUpperCase()}]`;
+  const activeDebridIds = getActiveDebridConfigs(config).map(item => item.provider);
+  const debridProviderIds = activeDebridIds.length > 0
+    ? activeDebridIds
+    : (Array.isArray(config.debridProviders) && config.debridProviders.length > 0
+      ? config.debridProviders
+      : (config.debridProvider ? [config.debridProvider] : []));
+
+  if (debridProviderIds.length > 0) {
+    const labels = debridProviderIds.map(providerId => {
+      const prov = debrid.getProvider(providerId);
+      return prov ? prov.name : String(providerId).toUpperCase();
+    });
+    name += ` [${labels.join(' + ')}]`;
   }
 
   return {

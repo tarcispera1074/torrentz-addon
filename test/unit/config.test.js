@@ -4,7 +4,8 @@ const {
   DEFAULT_CONFIG,
   decodeConfig,
   encodeConfig,
-  sanitizeConfig
+  sanitizeConfig,
+  getActiveDebridConfigs
 } = require('../../src/config');
 
 test('URL-safe base64 round-trips every config field', () => {
@@ -103,4 +104,38 @@ test('metadata sources are allowlisted and API keys are trimmed and bounded', ()
   assert.deepEqual(clean.metadataSources, ['tpdb', 'stashdb']);
   assert.equal(clean.metadataApiKeys.tpdb.length, 512);
   assert.equal(clean.metadataApiKeys.unknown, undefined);
+});
+
+test('multi-debrid providers and API keys round-trip and deduplicate cleanly', () => {
+  const input = {
+    debridProviders: ['TorBox', 'realdebrid', 'invalid', 'torbox'],
+    debridApiKeys: {
+      torbox: '  tb-key  ',
+      realdebrid: 'rd-key',
+      invalid: 'ignored'
+    }
+  };
+
+  const decoded = decodeConfig(encodeConfig(input));
+  assert.deepEqual(decoded.debridProviders, ['torbox', 'realdebrid']);
+  assert.deepEqual(decoded.debridApiKeys, { torbox: 'tb-key', realdebrid: 'rd-key' });
+  assert.deepEqual(getActiveDebridConfigs(decoded), [
+    { provider: 'torbox', apiKey: 'tb-key' },
+    { provider: 'realdebrid', apiKey: 'rd-key' }
+  ]);
+});
+
+test('getActiveDebridConfigs merges legacy single provider without duplicating', () => {
+  const active = getActiveDebridConfigs({
+    ...DEFAULT_CONFIG,
+    debridProviders: ['torbox'],
+    debridApiKeys: { torbox: 'tb-key' },
+    debridProvider: 'realdebrid',
+    debridApiKey: 'rd-key'
+  });
+
+  assert.deepEqual(active, [
+    { provider: 'torbox', apiKey: 'tb-key' },
+    { provider: 'realdebrid', apiKey: 'rd-key' }
+  ]);
 });

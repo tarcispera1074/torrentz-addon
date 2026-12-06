@@ -4,7 +4,7 @@ const http = require('node:http');
 const app = require('../../src/server');
 const cache = require('../../src/utils/cache');
 const { DEFAULT_CONFIG, encodeConfig } = require('../../src/config');
-const { streamsCacheKey } = require('../../src/utils/cacheKeys');
+const { streamsCacheKey, debridFlagsCacheKey } = require('../../src/utils/cacheKeys');
 const scrapers = require('../../src/scrapers');
 const debrid = require('../../src/debrid');
 const stashbox = require('../../src/metadata/stashbox');
@@ -111,6 +111,11 @@ test('configuration page exposes both provider actions and the manifest URL', as
   for (const site of ['xhamster', 'xhamster_4k', 'xvideos', 'redtube', 'tube8']) {
     assert.match(html, new RegExp(`tubesite-${site}`));
   }
+  for (const provider of ['realdebrid', 'alldebrid', 'premiumize', 'torbox', 'debridlink']) {
+    assert.match(html, new RegExp(`debrid-key-${provider}`));
+    assert.match(html, new RegExp(`debrid-provider-${provider}`));
+  }
+  assert.match(html, /Debrid Providers \(Multiple Supported\)/);
 });
 
 test('configured Stash-Box sources add independent named catalogs to the manifest', async () => {
@@ -633,5 +638,73 @@ test('combined TubeHub addon labels the originating site for metadata scene stre
     stashbox.search = originalSearch;
     scrapers.searchAll = originalScrape;
     tubehub.searchForScene = originalTubeSearch;
+  }
+});
+
+test('multiple Debrid providers check cache in parallel and route playback per provider', async () => {
+  const originalCheckCache = debrid.checkCache;
+  const originalResolveStream = debrid.resolveStream;
+  const resolvedCalls = [];
+
+  const allHashes = [HASH_1080, HASH_720, HASH_1080_WEB, HASH_INTERSTELLAR];
+  cache.store.delete(debridFlagsCacheKey('torbox', allHashes));
+  cache.store.delete(debridFlagsCacheKey('realdebrid', allHashes));
+
+  debrid.checkCache = async (provider) => {
+    if (provider === 'realdebrid') return new Set([HASH_1080]);
+    if (provider === 'torbox') return new Set([HASH_1080, HASH_720]);
+    return new Set();
+  };
+  debrid.resolveStream = async (provider, apiKey, infoHash) => {
+    resolvedCalls.push({ provider, apiKey, infoHash });
+    return `https://cdn.example/${provider}/${infoHash}.mp4`;
+  };
+
+  try {
+    const config = encodeConfig({
+      debridProviders: ['realdebrid', 'torbox'],
+      debridApiKeys: { realdebrid: 'rd-secret', torbox: 'tb-secret' },
+      showP2PFallback: false,
+      maxStreamsPerResolution: 10
+    });
+
+    const manifestRes = await getJson(`/${config}/manifest.json`);
+    assert.equal(manifestRes.status, 200);
+    assert.ok(manifestRes.body.name.includes('[Real-Debrid + TorBox]'), manifestRes.body.name);
+
+    const { body } = await getJson(`/${config}/stream/movie/tt1375666.json`);
+    const rdCached = body.streams.find(s => s.name === '[REALDEBRID+] [1337x] 1080p');
+    const tbCached1080 = body.streams.find(s => s.name === '[TORBOX+] [1337x] 1080p');
+    const tbCached720 = body.streams.find(s => s.name === '[TORBOX+] [1337x] 720p');
+    const rdUncachedWeb = body.streams.find(s => s.name === '[REALDEBRID download] [ThePirateBay] 1080p');
+    const tbUncachedWeb = body.streams.find(s => s.name === '[TORBOX download] [ThePirateBay] 1080p');
+
+    assert.ok(rdCached, 'expected Real-Debrid cached 1080p stream');
+    assert.ok(tbCached1080, 'expected TorBox cached 1080p stream');
+    assert.ok(tbCached720, 'expected TorBox cached 720p stream');
+    assert.ok(rdUncachedWeb, 'expected Real-Debrid uncached download option when P2P is off');
+    assert.ok(tbUncachedWeb, 'expected TorBox uncached download option when P2P is off');
+
+    assert.match(rdCached.url, new RegExp(`/playback/.+/realdebrid/${HASH_1080}$`));
+    assert.match(tbCached1080.url, new RegExp(`/playback/.+/torbox/${HASH_1080}$`));
+
+    const rdPlayback = await fetch(rdCached.url, { redirect: 'manual' });
+    assert.equal(rdPlayback.status, 302);
+    assert.equal(rdPlayback.headers.get('location'), `https://cdn.example/realdebrid/${HASH_1080}.mp4`);
+
+    const tbPlayback = await fetch(tbCached720.url, { redirect: 'manual' });
+    assert.equal(tbPlayback.status, 302);
+    assert.equal(tbPlayback.headers.get('location'), `https://cdn.example/torbox/${HASH_720}.mp4`);
+
+    const unconfiguredPlayback = await fetch(`${baseUrl}/playback/${config}/alldebrid/${HASH_1080}`);
+    assert.equal(unconfiguredPlayback.status, 400);
+
+    assert.deepEqual(resolvedCalls, [
+      { provider: 'realdebrid', apiKey: 'rd-secret', infoHash: HASH_1080 },
+      { provider: 'torbox', apiKey: 'tb-secret', infoHash: HASH_720 }
+    ]);
+  } finally {
+    debrid.checkCache = originalCheckCache;
+    debrid.resolveStream = originalResolveStream;
   }
 });

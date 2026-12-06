@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { createHash } = require('node:crypto');
-const { decodeConfig, DEFAULT_CONFIG } = require('./config');
+const { decodeConfig, DEFAULT_CONFIG, getActiveDebridConfigs } = require('./config');
 const { getMetadata, searchCatalog, normalizeTitle } = require('./metadata/cinemeta');
 const stashbox = require('./metadata/stashbox');
 const tubehub = require('./streaming/tubehub');
@@ -856,19 +856,27 @@ async function handleStreams(req, res, configStr) {
       return res.json({ streams: [] });
     }
 
-    // Debrid check (memoized per provider + hash set)
-    let cachedHashes = new Set();
-    const hasDebrid = Boolean(config.debridProvider && config.debridApiKey);
+    // Debrid check (memoized per provider + hash set, run across all enabled providers in parallel)
+    const activeDebrids = getActiveDebridConfigs(config);
+    const hasDebrid = activeDebrids.length > 0;
+    const cachedByProvider = new Map();
 
     if (hasDebrid) {
       const hashes = [...new Set(torrents.map(t => String(t.infoHash).toLowerCase()))];
-      const flagKey = debridFlagsCacheKey(config.debridProvider, hashes);
-
-      cachedHashes = cache.get(flagKey);
-      if (!cachedHashes) {
-        cachedHashes = await debrid.checkCache(config.debridProvider, config.debridApiKey, hashes);
-        cache.set(flagKey, cachedHashes, DEBRID_FLAGS_TTL);
-      }
+      await Promise.all(activeDebrids.map(async ({ provider, apiKey }) => {
+        const flagKey = debridFlagsCacheKey(provider, hashes);
+        let cachedHashes = cache.get(flagKey);
+        if (!cachedHashes) {
+          try {
+            cachedHashes = await debrid.checkCache(provider, apiKey, hashes);
+          } catch (err) {
+            console.warn(`[Debrid] ${provider} cache check failed: ${err.message}`);
+            cachedHashes = new Set();
+          }
+          cache.set(flagKey, cachedHashes, DEBRID_FLAGS_TTL);
+        }
+        cachedByProvider.set(provider, cachedHashes);
+      }));
     }
 
     const formattedStreams = [];
@@ -899,34 +907,42 @@ async function handleStreams(req, res, configStr) {
         titleInfo
       };
 
-      const isCached = cachedHashes.has(String(torrent.infoHash).toLowerCase());
+      const lowerHash = String(torrent.infoHash).toLowerCase();
 
       if (hasDebrid) {
-        if (isCached) {
-          const formatted = formatStream({
-            ...base,
-            debridCached: true,
-            debridProvider: config.debridProvider.toUpperCase()
-          });
-          formatted.url = `${protocol}://${host}/playback/${encodeURIComponent(configStr)}/${torrent.infoHash}`;
-          addTorrentSourceBadge(formatted, metadataScene ? metadataMatchKind : 'title');
-          formattedStreams.push(formatted);
+        const cachedProviders = activeDebrids.filter(({ provider }) =>
+          cachedByProvider.get(provider)?.has(lowerHash)
+        );
+
+        if (cachedProviders.length > 0) {
+          for (const { provider } of cachedProviders) {
+            const formatted = formatStream({
+              ...base,
+              debridCached: true,
+              debridProvider: provider.toUpperCase()
+            });
+            formatted.url = `${protocol}://${host}/playback/${encodeURIComponent(configStr)}/${encodeURIComponent(provider)}/${torrent.infoHash}`;
+            addTorrentSourceBadge(formatted, metadataScene ? metadataMatchKind : 'title');
+            formattedStreams.push(formatted);
+          }
         } else if (config.showP2PFallback) {
           const formatted = formatStream(base);
           addTorrentSourceBadge(formatted, metadataScene ? metadataMatchKind : 'title');
           formattedStreams.push(formatted);
         } else {
-          // Keep uncached releases available through the configured Debrid
+          // Keep uncached releases available through every configured Debrid
           // provider. Playback will add the torrent there and wait for it to
           // finish; this is not a P2P fallback.
-          const formatted = formatStream({
-            ...base,
-            debridCached: false,
-            debridProvider: config.debridProvider.toUpperCase()
-          });
-          formatted.url = `${protocol}://${host}/playback/${encodeURIComponent(configStr)}/${torrent.infoHash}`;
-          addTorrentSourceBadge(formatted, metadataScene ? metadataMatchKind : 'title');
-          formattedStreams.push(formatted);
+          for (const { provider } of activeDebrids) {
+            const formatted = formatStream({
+              ...base,
+              debridCached: false,
+              debridProvider: provider.toUpperCase()
+            });
+            formatted.url = `${protocol}://${host}/playback/${encodeURIComponent(configStr)}/${encodeURIComponent(provider)}/${torrent.infoHash}`;
+            addTorrentSourceBadge(formatted, metadataScene ? metadataMatchKind : 'title');
+            formattedStreams.push(formatted);
+          }
         }
       } else {
         const formatted = formatStream(base);
@@ -958,17 +974,22 @@ async function handleStreams(req, res, configStr) {
 app.get('/stream/:type/:id.json', (req, res) => handleStreams(req, res, ''));
 app.get('/:config/stream/:type/:id.json', (req, res) => handleStreams(req, res, req.params.config));
 
-// 6. Playback resolver endpoint for Debrid streams
-app.get('/playback/:config/:infoHash', async (req, res) => {
-  const { config: configStr, infoHash } = req.params;
+// 6. Playback resolver endpoint for Debrid streams (supports multi-provider and legacy routes)
+async function handlePlayback(req, res) {
+  const { config: configStr, provider: requestedProvider, infoHash } = req.params;
   const config = decodeConfig(configStr);
+  const activeDebrids = getActiveDebridConfigs(config);
 
-  if (!config.debridProvider || !config.debridApiKey) {
+  const selected = requestedProvider
+    ? activeDebrids.find(item => item.provider === requestedProvider.toLowerCase())
+    : activeDebrids[0];
+
+  if (!selected) {
     return res.status(400).send('Debrid provider or API key is missing.');
   }
 
   try {
-    const streamUrl = await debrid.resolveStream(config.debridProvider, config.debridApiKey, infoHash);
+    const streamUrl = await debrid.resolveStream(selected.provider, selected.apiKey, infoHash);
     if (streamUrl) {
       res.set('Cache-Control', 'private, max-age=300');
       return res.redirect(302, streamUrl);
@@ -992,6 +1013,9 @@ app.get('/playback/:config/:infoHash', async (req, res) => {
     console.error(`[Playback Error]`, err.message);
     res.status(500).send(`Playback resolution failed: ${err.message}`);
   }
-});
+}
+
+app.get('/playback/:config/:provider/:infoHash', handlePlayback);
+app.get('/playback/:config/:infoHash', handlePlayback);
 
 module.exports = app;

@@ -546,26 +546,78 @@
       </div>
     </div>
 
-    <!-- Debrid Provider Selection -->
-    <div class="section">
-      <div class="section-title">Debrid Provider</div>
-      <select id="debridProvider" onchange="toggleDebridFields()">
-        <option value="none">None (Pure P2P Torrent Streaming)</option>
-        <option value="realdebrid">Real-Debrid</option>
-        <option value="alldebrid">AllDebrid</option>
-        <option value="premiumize">Premiumize</option>
-        <option value="torbox">TorBox</option>
-        <option value="debridlink">Debrid-Link</option>
-      </select>
+    <!-- Debrid Providers (Multiple Supported) -->
+    <div class="section" id="debridProvidersSection">
+      <div class="section-title">Debrid Providers (Multiple Supported)</div>
+      <div class="helper-text" style="margin-bottom: 0.8rem;">
+        Enable one or more Debrid providers together. Cache availability is checked across every enabled provider in parallel, and cached streams are labeled by provider.
+      </div>
+      <div class="provider-actions" aria-label="Debrid provider selection actions">
+        <button type="button" class="provider-action" onclick="setAllDebridProviders(true)">Select all</button>
+        <button type="button" class="provider-action" onclick="setAllDebridProviders(false)">Deselect all</button>
+      </div>
 
-      <div class="input-group" id="debridKeyGroup" style="display: none;">
-        <input type="password" id="debridApiKey" placeholder="Enter your Debrid API Key / Token">
-        <div class="helper-text" id="debridKeyHelp"></div>
+      <div class="metadata-source">
+        <div class="metadata-source-title">Real-Debrid</div>
+        <div class="input-group">
+          <input type="password" id="debrid-key-realdebrid" autocomplete="off" placeholder="Enter your Real-Debrid API Token">
+          <div class="metadata-key-help">
+            <a href="https://real-debrid.com/apitoken" target="_blank" rel="noopener">Find your Real-Debrid API Token here</a>
+          </div>
+        </div>
+        <label class="checkbox-label metadata-source-toggle"><input type="checkbox" id="debrid-provider-realdebrid" value="realdebrid"><span>Enable Real-Debrid</span></label>
+      </div>
+
+      <div class="metadata-source">
+        <div class="metadata-source-title">AllDebrid</div>
+        <div class="input-group">
+          <input type="password" id="debrid-key-alldebrid" autocomplete="off" placeholder="Enter your AllDebrid API Key">
+          <div class="metadata-key-help">
+            <a href="https://alldebrid.com/apikeys" target="_blank" rel="noopener">Generate your AllDebrid API Key here</a>
+          </div>
+        </div>
+        <label class="checkbox-label metadata-source-toggle"><input type="checkbox" id="debrid-provider-alldebrid" value="alldebrid"><span>Enable AllDebrid</span></label>
+      </div>
+
+      <div class="metadata-source">
+        <div class="metadata-source-title">Premiumize</div>
+        <div class="input-group">
+          <input type="password" id="debrid-key-premiumize" autocomplete="off" placeholder="Enter your Premiumize API Pin / Key">
+          <div class="metadata-key-help">
+            <a href="https://www.premiumize.me/account" target="_blank" rel="noopener">Find your Premiumize API Pin/Key here</a>
+          </div>
+        </div>
+        <label class="checkbox-label metadata-source-toggle"><input type="checkbox" id="debrid-provider-premiumize" value="premiumize"><span>Enable Premiumize</span></label>
+      </div>
+
+      <div class="metadata-source">
+        <div class="metadata-source-title">TorBox</div>
+        <div class="input-group">
+          <input type="password" id="debrid-key-torbox" autocomplete="off" placeholder="Enter your TorBox API Token">
+          <div class="metadata-key-help">
+            <a href="https://torbox.app/settings" target="_blank" rel="noopener">Find your TorBox API Token in Account Settings</a>
+          </div>
+        </div>
+        <label class="checkbox-label metadata-source-toggle"><input type="checkbox" id="debrid-provider-torbox" value="torbox"><span>Enable TorBox</span></label>
+      </div>
+
+      <div class="metadata-source">
+        <div class="metadata-source-title">Debrid-Link</div>
+        <div class="input-group">
+          <input type="password" id="debrid-key-debridlink" autocomplete="off" placeholder="Enter your Debrid-Link API Key">
+          <div class="metadata-key-help">
+            <a href="https://debrid-link.com/webapp/register" target="_blank" rel="noopener">Get your Debrid-Link API Key here</a>
+          </div>
+        </div>
+        <label class="checkbox-label metadata-source-toggle"><input type="checkbox" id="debrid-provider-debridlink" value="debridlink"><span>Enable Debrid-Link</span></label>
+      </div>
+
+      <div class="input-group" id="debridOptionsGroup">
         <label class="checkbox-label" style="margin-top: 0.75rem;">
           <input type="checkbox" id="showP2PFallback" checked>
           <span>Use direct P2P if uncached (off = send through Debrid)</span>
         </label>
-        <div class="helper-text">With P2P off, uncached matches are offered as Debrid downloads; selecting one sends it to the provider and waits for processing.</div>
+        <div class="helper-text">With P2P off, uncached matches are offered as Debrid downloads for each enabled provider; selecting one sends it to that provider and waits for processing.</div>
       </div>
     </div>
 
@@ -663,18 +715,12 @@
       porn300: 'Porn300'
     };
 
-    function toggleDebridFields() {
-      const select = document.getElementById('debridProvider');
-      const val = select.value;
-      const group = document.getElementById('debridKeyGroup');
-      const help = document.getElementById('debridKeyHelp');
+    const DEBRID_PROVIDER_IDS = ['realdebrid', 'alldebrid', 'premiumize', 'torbox', 'debridlink'];
 
-      if (val === 'none') {
-        group.style.display = 'none';
-      } else {
-        group.style.display = 'block';
-        help.innerHTML = providerKeyLinks[val] || '';
-      }
+    function setAllDebridProviders(selected) {
+      document.querySelectorAll('input[id^="debrid-provider-"]').forEach(input => {
+        input.checked = selected;
+      });
       updateInstallLink();
     }
 
@@ -744,8 +790,17 @@
         }
       });
 
-      const debridProvider = document.getElementById('debridProvider').value;
-      const debridApiKey = document.getElementById('debridApiKey').value.trim();
+      const debridProviders = [];
+      const debridApiKeys = {};
+      DEBRID_PROVIDER_IDS.forEach(provider => {
+        const apiKey = document.getElementById(`debrid-key-${provider}`).value.trim();
+        const enabled = document.getElementById(`debrid-provider-${provider}`).checked;
+        if (enabled && apiKey) {
+          debridProviders.push(provider);
+          debridApiKeys[provider] = apiKey;
+        }
+      });
+
       const showP2PFallback = document.getElementById('showP2PFallback').checked;
       const maxStreams = parseInt(document.getElementById('maxStreams').value, 10) || 5;
       const groupByTitle = document.getElementById('groupByTitle').checked;
@@ -778,8 +833,10 @@
         metadataSources,
         metadataApiKeys,
         tubeSites,
-        debridProvider: debridProvider === 'none' ? null : debridProvider,
-        debridApiKey: debridProvider === 'none' ? '' : debridApiKey,
+        debridProviders,
+        debridApiKeys,
+        debridProvider: debridProviders[0] || null,
+        debridApiKey: debridProviders[0] ? debridApiKeys[debridProviders[0]] : '',
         showP2PFallback,
         maxStreamsPerResolution: maxStreams,
         resolutions: resolutions.length > 0 ? resolutions : ['2160p', '1080p', '720p', '480p'],
@@ -869,6 +926,78 @@
         setTimeout(() => { notice.style.display = 'none'; }, 3500);
       });
     }
+
+    // Auto-check a Debrid provider when the user pastes/types an API key
+    DEBRID_PROVIDER_IDS.forEach(provider => {
+      const keyInput = document.getElementById(`debrid-key-${provider}`);
+      const checkbox = document.getElementById(`debrid-provider-${provider}`);
+      keyInput.addEventListener('input', () => {
+        if (keyInput.value.trim()) {
+          checkbox.checked = true;
+        }
+      });
+    });
+
+    // Hydrate form fields if opened via /:config/configure
+    (function hydrateFromUrl() {
+      const match = window.location.pathname.match(/^\/([^/]+)\/configure\/?$/);
+      if (!match) return;
+      try {
+        const base64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+        const cfg = JSON.parse(atob(base64));
+        if (!cfg || typeof cfg !== 'object') return;
+
+        if (Array.isArray(cfg.providers)) {
+          document.querySelectorAll('input[id^="provider-"]').forEach(el => {
+            el.checked = cfg.providers.includes(el.value);
+          });
+        }
+        if (Array.isArray(cfg.tubeSites)) {
+          document.querySelectorAll('input[id^="tubesite-"]').forEach(el => {
+            el.checked = cfg.tubeSites.includes(el.value);
+          });
+        }
+        if (Array.isArray(cfg.metadataSources) || cfg.metadataApiKeys) {
+          const sources = new Set(cfg.metadataSources || []);
+          const keys = cfg.metadataApiKeys || {};
+          ['tpdb', 'stashdb', 'javstash', 'pmvstash', 'fansdb'].forEach(source => {
+            if (keys[source]) document.getElementById(`metadata-key-${source}`).value = keys[source];
+            document.getElementById(`metadata-source-${source}`).checked = sources.has(source);
+          });
+        }
+
+        const activeDebrids = new Set(Array.isArray(cfg.debridProviders) ? cfg.debridProviders : []);
+        const debridKeys = cfg.debridApiKeys && typeof cfg.debridApiKeys === 'object' ? { ...cfg.debridApiKeys } : {};
+        if (cfg.debridProvider && cfg.debridApiKey) {
+          activeDebrids.add(cfg.debridProvider);
+          if (!debridKeys[cfg.debridProvider]) debridKeys[cfg.debridProvider] = cfg.debridApiKey;
+        }
+        DEBRID_PROVIDER_IDS.forEach(provider => {
+          if (debridKeys[provider]) document.getElementById(`debrid-key-${provider}`).value = debridKeys[provider];
+          document.getElementById(`debrid-provider-${provider}`).checked = activeDebrids.has(provider);
+        });
+
+        if (typeof cfg.showP2PFallback === 'boolean') {
+          document.getElementById('showP2PFallback').checked = cfg.showP2PFallback;
+        }
+        if (cfg.maxStreamsPerResolution) {
+          const maxEl = document.getElementById('maxStreams');
+          if ([...maxEl.options].some(o => o.value === String(cfg.maxStreamsPerResolution))) {
+            maxEl.value = String(cfg.maxStreamsPerResolution);
+          }
+        }
+        if (Array.isArray(cfg.resolutions)) {
+          ['2160p', '1080p', '720p', '480p'].forEach(r => {
+            document.getElementById(`res-${r}`).checked = cfg.resolutions.includes(r);
+          });
+        }
+        if (typeof cfg.groupByTitle === 'boolean') {
+          document.getElementById('groupByTitle').checked = cfg.groupByTitle;
+        }
+      } catch (err) {
+        // Ignore invalid config in path
+      }
+    })();
 
     document.querySelectorAll('input, select').forEach(el => {
       el.addEventListener('change', updateInstallLink);

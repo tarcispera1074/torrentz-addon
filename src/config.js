@@ -10,8 +10,10 @@ const DEFAULT_CONFIG = {
   metadataSources: [],
   metadataApiKeys: {},
   tubeSites: [...DEFAULT_TUBE_SITES],
-  debridProvider: null, // 'realdebrid', 'alldebrid', 'premiumize', 'torbox', 'debridlink' or null
+  debridProvider: null, // Legacy single provider ('realdebrid', 'alldebrid', 'premiumize', 'torbox', 'debridlink' or null)
   debridApiKey: '',
+  debridProviders: [],
+  debridApiKeys: {},
   showP2PFallback: true,
   maxStreamsPerResolution: 5,
   resolutions: ['2160p', '1080p', '720p', '480p'],
@@ -59,6 +61,8 @@ const ALLOWED_KEYS = new Set([
   'providers',
   'debridProvider',
   'debridApiKey',
+  'debridProviders',
+  'debridApiKeys',
   'showP2PFallback',
   'maxStreamsPerResolution',
   'resolutions',
@@ -144,6 +148,64 @@ function sanitizeMetadataApiKeys(value) {
   return keys;
 }
 
+function sanitizeDebridProviders(value) {
+  const list = Array.isArray(value)
+    ? value
+    : (typeof value === 'string' ? value.split(',') : []);
+  return [...new Set(list
+    .filter(item => typeof item === 'string')
+    .map(item => item.trim().toLowerCase())
+    .filter(item => DEBRID_PROVIDERS.has(item)))];
+}
+
+function sanitizeDebridApiKeys(value) {
+  const keys = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return keys;
+
+  for (const provider of DEBRID_PROVIDERS) {
+    const token = value[provider];
+    if (typeof token === 'string' && token.trim()) {
+      keys[provider] = token.trim().slice(0, 512);
+    }
+  }
+  return keys;
+}
+
+/**
+ * Return ordered list of enabled Debrid providers that have an API key.
+ * Supports both the multi-provider format (debridProviders + debridApiKeys)
+ * and the legacy single-provider format (debridProvider + debridApiKey).
+ */
+function getActiveDebridConfigs(config = DEFAULT_CONFIG) {
+  const active = [];
+  const seen = new Set();
+
+  const providers = Array.isArray(config.debridProviders) ? config.debridProviders : [];
+  const keys = config.debridApiKeys && typeof config.debridApiKeys === 'object' ? config.debridApiKeys : {};
+
+  for (const rawProvider of providers) {
+    if (typeof rawProvider !== 'string') continue;
+    const provider = rawProvider.trim().toLowerCase();
+    const apiKey = typeof keys[provider] === 'string' ? keys[provider].trim() : '';
+    if (DEBRID_PROVIDERS.has(provider) && apiKey && !seen.has(provider)) {
+      seen.add(provider);
+      active.push({ provider, apiKey });
+    }
+  }
+
+  // Backward compatibility: include legacy single debridProvider + debridApiKey
+  if (typeof config.debridProvider === 'string' && typeof config.debridApiKey === 'string') {
+    const provider = config.debridProvider.trim().toLowerCase();
+    const apiKey = config.debridApiKey.trim();
+    if (DEBRID_PROVIDERS.has(provider) && apiKey && !seen.has(provider)) {
+      seen.add(provider);
+      active.push({ provider, apiKey });
+    }
+  }
+
+  return active;
+}
+
 function sanitizeTubeSites(value) {
   const list = Array.isArray(value)
     ? value
@@ -204,6 +266,14 @@ function sanitizeConfig(input = {}) {
     out.debridApiKey = typeof out.debridApiKey === 'string'
       ? out.debridApiKey.trim().slice(0, 512)
       : '';
+  }
+
+  if (out.debridProviders !== undefined) {
+    out.debridProviders = sanitizeDebridProviders(out.debridProviders);
+  }
+
+  if (out.debridApiKeys !== undefined) {
+    out.debridApiKeys = sanitizeDebridApiKeys(out.debridApiKeys);
   }
 
   if (out.showP2PFallback !== undefined) {
@@ -273,6 +343,14 @@ function decodeConfig(configStr) {
         overrides.debridProvider = v === 'none' ? null : v.toLowerCase();
       } else if (key === 'key' || key === 'debridkey' || key === 'apikey') {
         overrides.debridApiKey = v;
+      } else if (key === 'debridproviders') {
+        overrides.debridProviders = v.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+      } else if (key === 'debridapikeys') {
+        try {
+          overrides.debridApiKeys = JSON.parse(v);
+        } catch (err) {
+          overrides.debridApiKeys = {};
+        }
       } else if (key === 'fallback' || key === 'showp2p') {
         overrides.showP2PFallback = v;
       } else if (key === 'group' || key === 'groupbytitle') {
@@ -317,5 +395,6 @@ module.exports = {
   DEFAULT_CONFIG,
   decodeConfig,
   encodeConfig,
-  sanitizeConfig
+  sanitizeConfig,
+  getActiveDebridConfigs
 };

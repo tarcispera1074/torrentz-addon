@@ -61,3 +61,13 @@ test('manifest name includes the Debrid provider name', () => {
 
   assert.ok(manifest.name.endsWith('[TorBox]'), manifest.name);
 });
+
+test('manifest name joins multiple configured Debrid provider names', () => {
+  const manifest = createManifest({
+    ...DEFAULT_CONFIG,
+    debridProviders: ['realdebrid', 'torbox'],
+    debridApiKeys: { realdebrid: 'rd-token', torbox: 'tb-token' }
+  });
+
+  assert.ok(manifest.name.endsWith('[Real-Debrid + TorBox]'), manifest.name);
+});
