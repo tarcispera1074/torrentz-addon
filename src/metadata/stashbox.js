@@ -62,8 +62,24 @@ const SEARCH_QUERY = `
 `;
 
 const BROWSE_QUERY = `
-  query BrowseScenes($limit: Int!) {
-    queryScenes(input: { page: 1, per_page: $limit, direction: DESC, sort: DATE }) {
+  query BrowseScenes($page: Int!, $limit: Int!) {
+    queryScenes(input: { page: $page, per_page: $limit, direction: DESC, sort: DATE }) {
+      scenes { ${SCENE_FIELDS} }
+    }
+  }
+`;
+
+const QUERY_STUDIOS_QUERY = `
+  query QueryStudios($name: String!) {
+    queryStudios(input: { name: $name, page: 1, per_page: 10 }) {
+      studios { id name }
+    }
+  }
+`;
+
+const BROWSE_STUDIO_SCENES_QUERY = `
+  query BrowseStudioScenes($studioId: ID!, $page: Int!, $limit: Int!) {
+    queryScenes(input: { studios: { value: [$studioId], modifier: INCLUDES }, page: $page, per_page: $limit, direction: DESC, sort: DATE }) {
       scenes { ${SCENE_FIELDS} }
     }
   }
@@ -165,13 +181,93 @@ function isSchemaCompatibilityError(error) {
   return /cannot query field|unknown argument|unknown type|does not exist|not defined/i.test(error.message || '');
 }
 
-async function search(source, token, term, limit = 25) {
+async function findStudioId(source, token, studioName) {
+  const provider = SOURCES[source];
+  const name = String(studioName || '').trim();
+  const apiKey = String(token || '').trim();
+  if (!provider || !apiKey || !name) return null;
+
+  const key = `stashbox-studio:${source}:${tokenFingerprint(apiKey)}:${name.toLowerCase()}`;
+  const cached = cache.get(key);
+  if (cached) return cached === '__none__' ? null : cached;
+
+  try {
+    const response = await postGraphQL(source, apiKey, QUERY_STUDIOS_QUERY, { name });
+    const studios = response?.data?.queryStudios?.studios;
+    if (!Array.isArray(studios) || studios.length === 0) {
+      cache.set(key, '__none__', EMPTY_TTL);
+      return null;
+    }
+    const target = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const exact = studios.find(s => String(s?.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === target);
+    const chosen = exact || studios[0];
+    const studioId = chosen?.id ? String(chosen.id) : null;
+    cache.set(key, studioId || '__none__', studioId ? SCENE_TTL : EMPTY_TTL);
+    return studioId;
+  } catch (error) {
+    console.warn(`[Metadata] ${provider.name} studio lookup failed for "${name}": ${error.message}`);
+    return null;
+  }
+}
+
+async function browseByStudio(source, token, studioName, { page = 1, limit = 25 } = {}) {
+  const provider = SOURCES[source];
+  const name = String(studioName || '').trim();
+  const apiKey = String(token || '').trim();
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = Math.max(1, Math.min(50, parseInt(limit, 10) || 25));
+  if (!provider || !apiKey || !name) return [];
+
+  const key = searchCacheKey(source, apiKey, `__studio__:${name.toLowerCase()}:p${safePage}`);
+  const cached = cache.get(key);
+  if (cached) return cached;
+  if (inFlightSearches.has(key)) return inFlightSearches.get(key);
+
+  const work = (async () => {
+    try {
+      const studioId = await findStudioId(source, apiKey, name);
+      let rawScenes = [];
+
+      if (studioId) {
+        const response = await postGraphQL(source, apiKey, BROWSE_STUDIO_SCENES_QUERY, {
+          studioId,
+          page: safePage,
+          limit: safeLimit
+        });
+        rawScenes = extractScenes(response, 'queryScenes');
+      }
+
+      if (rawScenes.length === 0 && safePage === 1) {
+        const fallbackScenes = await search(source, apiKey, name, safeLimit);
+        cache.set(key, fallbackScenes, fallbackScenes.length ? SEARCH_TTL : EMPTY_TTL);
+        return fallbackScenes;
+      }
+
+      const scenes = rawScenes
+        .map(item => normalizeScene(source, item))
+        .filter(item => item && item.title);
+      cache.set(key, scenes, scenes.length ? SEARCH_TTL : EMPTY_TTL);
+      return scenes;
+    } catch (error) {
+      console.warn(`[Metadata] ${provider.name} studio browse failed for "${name}": ${error.message}`);
+      return [];
+    } finally {
+      inFlightSearches.delete(key);
+    }
+  })();
+
+  inFlightSearches.set(key, work);
+  return work;
+}
+
+async function search(source, token, term, limit = 25, page = 1) {
   const provider = SOURCES[source];
   const query = String(term || '').trim().slice(0, 160);
   const apiKey = String(token || '').trim();
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
   if (!provider || !apiKey) return [];
 
-  const key = searchCacheKey(source, apiKey, query || '__recent__');
+  const key = searchCacheKey(source, apiKey, `${query || '__recent__'}:p${safePage}`);
   const cached = cache.get(key);
   if (cached) return cached;
   if (inFlightSearches.has(key)) return inFlightSearches.get(key);
@@ -181,6 +277,7 @@ async function search(source, token, term, limit = 25) {
       let rawScenes;
       if (!query) {
         const response = await postGraphQL(source, apiKey, BROWSE_QUERY, {
+          page: safePage,
           limit: Math.max(1, Math.min(50, limit))
         });
         rawScenes = extractScenes(response, 'queryScenes');
@@ -272,6 +369,8 @@ async function checkApiKey(source, token) {
 module.exports = {
   SOURCES,
   search,
+  browseByStudio,
+  findStudioId,
   getScene,
   checkApiKey,
   normalizeScene,

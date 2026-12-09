@@ -149,3 +149,68 @@ test('checkApiKey rejects GraphQL authentication errors returned with HTTP 200',
     restore();
   }
 });
+
+test('browseByStudio resolves studio ID and queries studio scenes with pagination', async () => {
+  cache.clear();
+  const operations = [];
+  const restore = installAdapter(config => {
+    const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data;
+    operations.push(body);
+    if (body.query.includes('queryStudios')) {
+      return {
+        data: {
+          data: {
+            queryStudios: {
+              studios: [{ id: 'studio-tushy-1', name: 'Tushy' }]
+            }
+          }
+        }
+      };
+    }
+    return {
+      data: {
+        data: {
+          queryScenes: {
+            scenes: [
+              {
+                id: 'sc-1',
+                title: 'First Class',
+                date: '2026-11-20',
+                studio: { name: 'Tushy' },
+                performers: [{ performer: { name: 'Jane Doe' } }],
+                images: [{ url: 'https://img.example.com/1.jpg' }]
+              }
+            ]
+          }
+        }
+      }
+    };
+  });
+
+  try {
+    const scenes = await stashbox.browseByStudio('tpdb', 'tpdb-token', 'Tushy', { page: 2, limit: 25 });
+    assert.equal(scenes.length, 1);
+    assert.equal(scenes[0].studio, 'Tushy');
+    assert.equal(scenes[0].title, 'First Class');
+    assert.equal(operations[0].variables.name, 'Tushy');
+    assert.equal(operations[1].variables.studioId, 'studio-tushy-1');
+    assert.equal(operations[1].variables.page, 2);
+  } finally {
+    restore();
+  }
+});
+
+test('PornDB and StashDB manifests expose the Studio Directory genre filter', () => {
+  const { createManifest, STUDIO_DIRECTORY } = require('../../src/manifest');
+  const manifest = createManifest({
+    metadataSources: ['tpdb', 'stashdb'],
+    metadataApiKeys: { tpdb: 'k1', stashdb: 'k2' }
+  });
+  for (const catId of ['torrentz_tpdb', 'torrentz_stashdb']) {
+    const cat = manifest.catalogs.find(c => c.id === catId);
+    assert.ok(cat, catId);
+    const genreExtra = cat.extra.find(e => e.name === 'genre');
+    assert.ok(genreExtra && genreExtra.options.includes('Tushy') && genreExtra.options.includes('Babes') && genreExtra.options.includes('Pure Mature'));
+    assert.equal(genreExtra.options.length, STUDIO_DIRECTORY.length);
+  }
+});

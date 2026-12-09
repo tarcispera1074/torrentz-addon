@@ -4,12 +4,55 @@ const { TUBE_SITES } = require('./streaming/tube-sites');
 
 const ADDON_VERSION = '1.4.7';
 
+const STUDIO_DIRECTORY = [
+  'Tushy',
+  'Tushy Raw',
+  'Babes',
+  'Pure Mature',
+  'Vixen',
+  'Blacked',
+  'Blacked Raw',
+  'Deeper',
+  'Slayed',
+  'Brazzers',
+  'Naughty America',
+  'Reality Kings',
+  'BangBros',
+  'Mofos',
+  'TeamSkeet',
+  'Twistys',
+  'Digital Playground',
+  'DorcelClub',
+  'Evil Angel',
+  'Jules Jordan',
+  'Adult Time',
+  'Nubile Films',
+  'Bellesa Films',
+  'Wicked',
+  'MILFY',
+  'MyLF',
+  'Cherry Pimps',
+  'Rocco Siffredi',
+  'LegalPorno',
+  'LetsDoeIt',
+  'Private',
+  '21Sextury',
+  'Fake Taxi',
+  'SexArt',
+  'X-Art',
+  'MET-Art',
+  'Swallowed',
+  'True Anal',
+  'Bang',
+  'Kink'
+];
+
 const METADATA_CATALOGS = [
-  { source: 'tpdb', label: 'PornDB' },
-  { source: 'stashdb', label: 'StashDB' },
-  { source: 'javstash', label: 'JAVStash' },
-  { source: 'pmvstash', label: 'PMV Stash' },
-  { source: 'fansdb', label: 'FansDB' }
+  { source: 'tpdb', label: 'PornDB', hasStudioDirectory: true },
+  { source: 'stashdb', label: 'StashDB', hasStudioDirectory: true },
+  { source: 'javstash', label: 'JAVStash', hasStudioDirectory: false },
+  { source: 'pmvstash', label: 'PMV Stash', hasStudioDirectory: false },
+  { source: 'fansdb', label: 'FansDB', hasStudioDirectory: false }
 ];
 
 /**
@@ -20,11 +63,20 @@ function createManifest(config = DEFAULT_CONFIG) {
   const sources = new Set(config.metadataSources || []);
   const catalogs = METADATA_CATALOGS
     .filter(({ source }) => sources.has(source) && config.metadataApiKeys?.[source])
-    .map(({ source, label }) => ({
+    .map(({ source, label, hasStudioDirectory }) => ({
       type: 'movie',
       id: `torrentz_${source}`,
       name: `Torrentz: ${label}`,
-      extra: [{ name: 'search', isRequired: false }]
+      extra: hasStudioDirectory
+        ? [
+            { name: 'search', isRequired: false },
+            { name: 'genre', isRequired: false, options: STUDIO_DIRECTORY },
+            { name: 'skip', isRequired: false }
+          ]
+        : [
+            { name: 'search', isRequired: false },
+            { name: 'skip', isRequired: false }
+          ]
     }));
 
   const id = 'community.torrentz.addon';
@@ -120,6 +172,7 @@ function createTubeSiteManifest(config = DEFAULT_CONFIG, siteId) {
 module.exports = {
   ADDON_VERSION,
   METADATA_CATALOGS,
+  STUDIO_DIRECTORY,
   createManifest,
   createTubeHubManifest,
   createTubeSiteManifest

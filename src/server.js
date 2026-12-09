@@ -192,6 +192,16 @@ async function getMetadataSceneRecords(parsedId, config) {
   return [scene];
 }
 
+function sceneReleaseDateToken(dateStr) {
+  const m = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return '';
+  return `${m[1].slice(2)} ${m[2]} ${m[3]}`;
+}
+
+function compactStudioName(studio) {
+  return normalizeTitle(studio).replace(/\s+/g, '');
+}
+
 function metadataTorrentQueries(scene) {
   const code = String(scene.code || '').trim();
   // Prefer DVD-style release codes (e.g. SSIS-001). Many web-scene databases
@@ -202,14 +212,16 @@ function metadataTorrentQueries(scene) {
   }
   const title = String(scene.title || '').trim();
   const normalizedTitle = normalizeTitle(title);
+  const studio = String(scene.studio || '').trim();
+  const dateToken = sceneReleaseDateToken(scene.date);
   const performer = (scene.performers || []).find(name => {
     const normalizedPerformer = normalizeTitle(name);
     return normalizedPerformer && normalizedTitle.includes(normalizedPerformer);
   }) || scene.performers?.[0];
 
   if (title) queries.push({ query: title.slice(0, 160), matchKind: 'title' });
-  if (title && scene.studio && !normalizedTitle.includes(normalizeTitle(scene.studio))) {
-    queries.push({ query: `${title} ${scene.studio}`.slice(0, 160), matchKind: 'studio' });
+  if (title && studio && !normalizedTitle.includes(normalizeTitle(studio))) {
+    queries.push({ query: `${title} ${studio}`.slice(0, 160), matchKind: 'studio' });
   }
   if (performer) queries.push({ query: String(performer).slice(0, 120), matchKind: 'performer' });
   else {
@@ -220,6 +232,12 @@ function metadataTorrentQueries(scene) {
     if (titlePrefix && normalizeTitle(titlePrefix).split(' ').length === 2) {
       queries.push({ query: titlePrefix.slice(0, 80), matchKind: 'title-keyword' });
     }
+  }
+  if (studio && dateToken && performer) {
+    queries.push({ query: `${studio} ${dateToken} ${performer}`.slice(0, 160), matchKind: 'studio' });
+  }
+  if (studio && performer) {
+    queries.push({ query: `${studio} ${performer}`.slice(0, 140), matchKind: 'studio' });
   }
   return [...new Map(queries.map(item => [item.query.toLowerCase(), item])).values()];
 }
@@ -233,20 +251,33 @@ function isMetadataTorrentRelevant(scene, torrent) {
   const code = String(scene.code || '').trim();
   if (/^[A-Z0-9]{2,12}-\d{2,6}$/i.test(code) && release.includes(normalizeTitle(code))) return true;
 
-  const titleWords = normalizeTitle(scene.title)
-    .split(' ')
-    .filter(word => word.length > 1 && !TORRENT_TITLE_STOP_WORDS.has(word));
-  if (titleWords.length === 0) return false;
+  const releaseCompact = release.replace(/\s+/g, '');
+  const studio = normalizeTitle(scene.studio);
+  const studioCompact = compactStudioName(scene.studio);
+  const studioMatch =
+    (studio.length > 2 && release.includes(studio)) ||
+    (studioCompact.length > 3 && releaseCompact.includes(studioCompact));
 
-  const releaseWords = new Set(release.split(' '));
-  const matchingTitleWords = titleWords.filter(word => releaseWords.has(word)).length;
-  const titleOverlap = matchingTitleWords / titleWords.length;
   const castMatch = (scene.performers || []).some(name => {
     const performer = normalizeTitle(name);
     return performer.length > 2 && release.includes(performer);
   });
-  const studio = normalizeTitle(scene.studio);
-  const studioMatch = studio.length > 2 && release.includes(studio);
+
+  const dateToken = sceneReleaseDateToken(scene.date);
+  const dateMatch = Boolean(dateToken && release.includes(dateToken));
+
+  // Scene releases named "Studio.YY.MM.DD.Performer..." often omit the
+  // marketing title completely, so studio + exact release date is a high-confidence match.
+  if (studioMatch && dateMatch && (castMatch || !scene.performers?.length)) return true;
+
+  const titleWords = normalizeTitle(scene.title)
+    .split(' ')
+    .filter(word => word.length > 1 && !TORRENT_TITLE_STOP_WORDS.has(word));
+  if (titleWords.length === 0) return studioMatch && (castMatch || dateMatch);
+
+  const releaseWords = new Set(release.split(' '));
+  const matchingTitleWords = titleWords.filter(word => releaseWords.has(word)).length;
+  const titleOverlap = matchingTitleWords / titleWords.length;
 
   // Avoid unrelated torrents sharing a short/generic scene title.
   if (titleWords.length <= 2) return titleOverlap === 1 && (castMatch || studioMatch);
@@ -634,6 +665,9 @@ async function handleCatalog(req, res, configStr) {
   const metadataSource = metadataSourceForCatalogId(id);
   let searchQuery = req.query.search || parsedExtra.search || '';
   searchQuery = String(searchQuery || '').trim();
+  const genre = String(req.query.genre || parsedExtra.genre || '').trim();
+  const skip = Math.max(0, parseInt(req.query.skip || parsedExtra.skip, 10) || 0);
+  const page = Math.floor(skip / 25) + 1;
 
   if (!searchQuery) {
     if (metadataSource) {
@@ -645,7 +679,7 @@ async function handleCatalog(req, res, configStr) {
     }
   }
 
-  console.log(`[Catalog Search] Querying ${metadataSource || 'torrent'} catalog for: "${searchQuery}" (${type})`);
+  console.log(`[Catalog Search] Querying ${metadataSource || 'torrent'} catalog for: "${genre || searchQuery}" (${type}${page > 1 ? `, page ${page}` : ''})`);
 
   const isAdult = type === 'other' || /xxx/i.test(id);
   const activeMetadataSources = metadataSource &&
@@ -653,10 +687,13 @@ async function handleCatalog(req, res, configStr) {
     config.metadataApiKeys?.[metadataSource]
     ? [metadataSource]
     : [];
+  const cacheQueryKey = genre
+    ? `genre:${genre}|q:${searchQuery}|p:${page}`
+    : (page > 1 ? `${searchQuery}|p:${page}` : searchQuery);
   const responseKey = catalogCacheKey(
     type,
     id,
-    searchQuery,
+    cacheQueryKey,
     config.providers,
     activeMetadataSources,
     config.metadataApiKeys
@@ -672,7 +709,10 @@ async function handleCatalog(req, res, configStr) {
 
   if (metadataSource) {
     try {
-      const scenes = await stashbox.search(metadataSource, config.metadataApiKeys[metadataSource], searchQuery, 25);
+      const apiKey = config.metadataApiKeys[metadataSource];
+      const scenes = genre && !searchQuery
+        ? await stashbox.browseByStudio(metadataSource, apiKey, genre, { page, limit: 25 })
+        : await stashbox.search(metadataSource, apiKey, searchQuery, 25, page);
       const metas = buildMetadataCatalogMetas(scenes, type, req).slice(0, 50);
       cache.set(responseKey, metas, metas.length > 0 ? CATALOG_TTL : EMPTY_CATALOG_TTL);
       return res.json({ metas });
