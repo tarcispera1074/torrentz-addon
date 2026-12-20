@@ -208,11 +208,53 @@ async function searchForScene(scene, selectedSites = []) {
   return [];
 }
 
+async function getTubeMeta(id) {
+  const rawId = String(id || '').trim();
+  if (!rawId) return null;
+  const key = `tubehub-meta:${rawId}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  try {
+    const response = await client.get(`${baseUrl()}/meta/movie/${encodeURIComponent(rawId)}.json`, { timeout: REQUEST_TIMEOUT_MS });
+    const meta = response.data?.meta || null;
+    if (meta) cache.set(key, meta, CATALOG_TTL);
+    return meta;
+  } catch (error) {
+    console.warn(`[TubeHub] meta lookup failed: ${error.response?.status || error.code || 'network error'}`);
+    return null;
+  }
+}
+
+async function getTubeStreams(id) {
+  const rawId = String(id || '').trim();
+  if (!rawId) return [];
+  const key = `tubehub-direct-stream:${rawId}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  try {
+    const response = await client.get(`${baseUrl()}/stream/movie/${encodeURIComponent(rawId)}.json`, { timeout: REQUEST_TIMEOUT_MS });
+    const streams = Array.isArray(response.data?.streams) ? response.data.streams : [];
+    const ordered = [
+      ...streams.filter(s => /\(proxy\)/i.test(s?.name || '')),
+      ...streams.filter(s => !/\(proxy\)/i.test(s?.name || ''))
+    ];
+    if (ordered.length) cache.set(key, ordered, STREAM_TTL);
+    return ordered;
+  } catch (error) {
+    console.warn(`[TubeHub] direct stream lookup failed: ${error.response?.status || error.code || 'network error'}`);
+    return [];
+  }
+}
+
 module.exports = {
   TUBE_SITES,
   TUBE_SITE_IDS,
   DEFAULT_TUBEHUB_URL,
   searchSite,
+  getTubeMeta,
+  getTubeStreams,
   searchForScene,
   exactTitleMatch,
   keywordMatch,

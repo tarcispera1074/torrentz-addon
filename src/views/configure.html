@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Torrentz - Addon Configuration</title>
+  <title>OnlyPorn - Addon Configuration</title>
   <style>
     :root {
       --bg: #0e1017;
@@ -363,7 +363,7 @@
 
   <div class="container">
     <div class="header">
-      <h1 id="addonTitle">Torrentz</h1>
+      <h1 id="addonTitle">OnlyPorn</h1>
       <p id="addonSubtitle">Search adult scene metadata and matching torrents</p>
     </div>
 
@@ -465,9 +465,9 @@
 
     <!-- Direct video sources from the separate TubeHub/onlyporn-addon service -->
     <div class="section" id="tubeSitesSection">
-      <div class="section-title">Direct Video Sites (TubeHub)</div>
+      <div class="section-title">OnlyPorn TubeHubs</div>
       <div class="helper-text" style="margin-bottom: 0.8rem;">
-        Choose which websites the single TubeHub addon should search. Exact metadata titles are tried first, then keywords. Every direct stream is labeled with its originating website; streams are proxied and are not TorBox downloads.
+        Choose which direct streaming websites OnlyPorn TubeHubs should expose as Home catalogs (with thumbnails) and search.
       </div>
       <div class="provider-actions" aria-label="Direct video site selection actions">
         <button type="button" class="provider-action" onclick="setAllTubeSites(true)">Select all</button>
@@ -501,14 +501,14 @@
         <label class="checkbox-label"><input type="checkbox" id="tubesite-porn300" value="porn300"><span>Porn300</span></label>
       </div>
       <div class="helper-text" style="margin-top: 0.75rem;">
-        Install two addons: Torrentz for torrent results and TubeHub for direct video results. The TubeHub tab searches all selected websites; each stream shows the website it came from.
+        Install two addons: OnlyPorn Torrentz for per-site torrent catalogs + Debrid streams, and OnlyPorn TubeHubs for per-site direct video Home catalogs + streams.
       </div>
       <div id="tubeInstallLinks" class="tube-install-links" aria-live="polite"></div>
     </div>
 
     <!-- Torrent Providers -->
     <div class="section">
-      <div class="section-title">Torrent Providers</div>
+      <div class="section-title">OnlyPorn Torrentz</div>
       <div class="provider-actions" aria-label="Provider selection actions">
         <button type="button" class="provider-action" onclick="setAllProviders(true)">Select all</button>
         <button type="button" class="provider-action" onclick="setAllProviders(false)">Deselect all</button>
@@ -667,7 +667,7 @@
 
     <!-- Action Buttons -->
     <div class="actions">
-      <a href="#" id="installBtn" class="btn btn-primary">Install Torrentz (Torrents) to Nuvio / Stremio</a>
+      <a href="#" id="installBtn" class="btn btn-primary">Install OnlyPorn Torrentz to Nuvio / Stremio</a>
       <button type="button" id="copyBtn" class="btn btn-secondary" onclick="copyManifestUrl()">Copy Manifest URL</button>
       <div id="installSuccessNotice">Copied to clipboard! Paste it into Nuvio's Addon URL bar.</div>
     </div>
@@ -874,7 +874,7 @@
       const link = document.createElement('a');
       link.className = 'tube-install-link';
       link.href = url.replace(/^https?:\/\//i, 'stremio://');
-      link.textContent = 'Install TubeHub (Selected Websites) in Nuvio';
+      link.textContent = 'Install OnlyPorn TubeHubs in Nuvio';
       link.title = url;
       const urlRow = document.createElement('div');
       urlRow.className = 'tube-install-url-row';
@@ -883,7 +883,7 @@
       urlInput.type = 'text';
       urlInput.readOnly = true;
       urlInput.value = url;
-      urlInput.setAttribute('aria-label', 'TubeHub manifest URL');
+      urlInput.setAttribute('aria-label', 'OnlyPorn TubeHubs manifest URL');
       urlInput.title = 'Click to select the full HTTPS manifest URL';
       urlInput.addEventListener('focus', () => urlInput.select());
       urlInput.addEventListener('click', () => urlInput.select());

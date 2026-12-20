@@ -8,9 +8,15 @@ test('default manifest is valid and uses the shared version constant', () => {
 
   assert.equal(manifest.version, ADDON_VERSION);
   assert.equal(manifest.id, 'community.torrentz.addon');
+  assert.equal(manifest.name, 'OnlyPorn Torrentz');
   assert.deepEqual(manifest.resources, ['catalog', 'meta', 'stream']);
   assert.deepEqual(manifest.types, ['movie']);
-  assert.deepEqual(manifest.catalogs, []);
+  assert.deepEqual(manifest.catalogs.map(c => c.id), [
+    'onlyporn_torrent_tpb',
+    'onlyporn_torrent_1337x',
+    'onlyporn_torrent_limetorrents',
+    'onlyporn_torrent_rargb'
+  ]);
   assert.equal(manifest.behaviorHints.configurable, true);
 });
 
@@ -28,14 +34,14 @@ test('porn-only manifest exposes a distinct catalog for each enabled keyed sourc
     }
   });
 
-  assert.deepEqual(manifest.catalogs.map(catalog => catalog.name), [
-    'Torrentz: PornDB',
-    'Torrentz: StashDB',
-    'Torrentz: JAVStash',
-    'Torrentz: PMV Stash',
-    'Torrentz: FansDB'
+  assert.deepEqual(manifest.catalogs.slice(0, 5).map(catalog => catalog.name), [
+    'OnlyPorn: PornDB',
+    'OnlyPorn: StashDB',
+    'OnlyPorn: JAVStash',
+    'OnlyPorn: PMV Stash',
+    'OnlyPorn: FansDB'
   ]);
-  assert.equal(new Set(manifest.catalogs.map(catalog => catalog.id)).size, 5);
+  assert.equal(new Set(manifest.catalogs.map(catalog => catalog.id)).size, 9);
   assert.ok(manifest.idPrefixes.includes('tpdb-scene:'));
 });
 
@@ -45,9 +51,14 @@ test('selected direct video sites share one TubeHub stream addon manifest', () =
   const hd = createTubeSiteManifest(config, 'xhamster');
   const uhd = createTubeSiteManifest(config, 'xhamster_4k');
 
-  assert.equal(tubeHub.name, 'TubeHub');
+  assert.equal(tubeHub.name, 'OnlyPorn TubeHubs');
   assert.equal(tubeHub.id, 'community.torrentz.tubehub');
-  assert.deepEqual(tubeHub.resources, ['stream']);
+  assert.deepEqual(tubeHub.resources, ['catalog', 'meta', 'stream']);
+  assert.deepEqual(tubeHub.catalogs.map(c => c.name), [
+    'OnlyPorn TubeHubs: xHamster (HD)',
+    'OnlyPorn TubeHubs: xHamster (4K)'
+  ]);
+  assert.ok(tubeHub.idPrefixes.includes('tube:'));
   assert.ok(tubeHub.idPrefixes.includes('stashdb-scene:'));
   assert.equal(hd.name, 'xHamster (HD)');
   assert.equal(uhd.name, 'xHamster (4K)');

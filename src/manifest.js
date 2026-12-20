@@ -47,6 +47,26 @@ const STUDIO_DIRECTORY = [
   'Kink'
 ];
 
+const TORRENT_PROVIDER_LABELS = {
+  tpb: 'ThePirateBay',
+  '1337x': '1337x',
+  limetorrents: 'LimeTorrents',
+  rargb: 'RARBG',
+  torlock: 'TorLock',
+  pussytorrents: 'PussyTorrents',
+  yourbittorrent2: 'YourBittorrent2',
+  bootytape: 'BootyTape',
+  mypornclub: 'MyPornClub',
+  lovetorrent: 'LoveTorrent',
+  xxxclub: 'XXXClub',
+  pornrips: 'PornRips',
+  sukebei: 'Sukebei Nyaa',
+  tokyotosho: 'Tokyo Toshokan',
+  ffjav: 'FFJAV',
+  rutracker: 'RuTracker',
+  pornolab: 'PornoLab'
+};
+
 const METADATA_CATALOGS = [
   { source: 'tpdb', label: 'PornDB', hasStudioDirectory: true },
   { source: 'stashdb', label: 'StashDB', hasStudioDirectory: true },
@@ -56,17 +76,18 @@ const METADATA_CATALOGS = [
 ];
 
 /**
- * Build the adult-only manifest, exposing one independently searchable catalog
- * for each Stash-Box source configured with a key.
+ * Build the OnlyPorn Torrentz manifest, exposing:
+ *   1. Independent browsable/searchable catalogs for each configured Stash-Box source
+ *   2. One browsable/searchable Home catalog per enabled torrent provider
  */
 function createManifest(config = DEFAULT_CONFIG) {
   const sources = new Set(config.metadataSources || []);
-  const catalogs = METADATA_CATALOGS
+  const metadataCatalogs = METADATA_CATALOGS
     .filter(({ source }) => sources.has(source) && config.metadataApiKeys?.[source])
     .map(({ source, label, hasStudioDirectory }) => ({
       type: 'movie',
       id: `torrentz_${source}`,
-      name: `Torrentz: ${label}`,
+      name: `OnlyPorn: ${label}`,
       extra: hasStudioDirectory
         ? [
             { name: 'search', isRequired: false },
@@ -79,9 +100,26 @@ function createManifest(config = DEFAULT_CONFIG) {
           ]
     }));
 
+  const enabledProviders = Array.isArray(config.providers) && config.providers.length > 0
+    ? config.providers
+    : DEFAULT_CONFIG.providers;
+  const torrentCatalogs = enabledProviders
+    .filter(providerId => Boolean(TORRENT_PROVIDER_LABELS[providerId]))
+    .map(providerId => ({
+      type: 'movie',
+      id: `onlyporn_torrent_${providerId}`,
+      name: `OnlyPorn Torrentz: ${TORRENT_PROVIDER_LABELS[providerId]}`,
+      extra: [
+        { name: 'search', isRequired: false },
+        { name: 'skip', isRequired: false }
+      ]
+    }));
+
+  const catalogs = [...metadataCatalogs, ...torrentCatalogs];
+
   const id = 'community.torrentz.addon';
-  let name = 'Torrentz';
-  const description = 'Adult scene metadata with torrent results from enabled providers';
+  let name = 'OnlyPorn Torrentz';
+  const description = 'OnlyPorn Torrentz — per-site torrent catalogs, scene metadata, and multi-Debrid streams';
   const types = ['movie'];
 
   const activeDebridIds = getActiveDebridConfigs(config).map(item => item.provider);
@@ -128,18 +166,31 @@ function createManifest(config = DEFAULT_CONFIG) {
   };
 }
 
-/** A single TubeHub stream addon aggregating the selected direct video sites. */
+/** A single OnlyPorn TubeHubs addon exposing per-site Home/search catalogs and direct video streams. */
 function createTubeHubManifest(config = DEFAULT_CONFIG) {
   if (!Array.isArray(config.tubeSites) || config.tubeSites.length === 0) return null;
+
+  const catalogs = config.tubeSites
+    .filter(siteId => Boolean(TUBE_SITES[siteId]))
+    .map(siteId => ({
+      type: 'movie',
+      id: `onlyporn_tube_${siteId}`,
+      name: `OnlyPorn TubeHubs: ${TUBE_SITES[siteId]}`,
+      extra: [
+        { name: 'search', isRequired: false },
+        { name: 'skip', isRequired: false }
+      ]
+    }));
 
   return {
     id: 'community.torrentz.tubehub',
     version: ADDON_VERSION,
-    name: 'TubeHub',
-    description: 'Direct video streams from selected TubeHub websites',
-    resources: ['stream'],
+    name: 'OnlyPorn TubeHubs',
+    description: 'OnlyPorn TubeHubs — browsable Home catalogs and direct video streams from selected tube websites',
+    resources: ['catalog', 'meta', 'stream'],
     types: ['movie'],
     idPrefixes: [
+      'tube:',
       'tpdb-scene:',
       'stashdb-scene:',
       'javstash-scene:',
@@ -150,6 +201,7 @@ function createTubeHubManifest(config = DEFAULT_CONFIG) {
       'javstash:',
       'jstrm:'
     ],
+    catalogs,
     behaviorHints: { configurable: true, configurationRequired: false }
   };
 }
@@ -185,6 +237,7 @@ module.exports = {
   ADDON_VERSION,
   METADATA_CATALOGS,
   STUDIO_DIRECTORY,
+  TORRENT_PROVIDER_LABELS,
   createManifest,
   createTubeHubManifest,
   createTubeSiteManifest

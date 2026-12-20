@@ -186,6 +186,16 @@ function metadataSourceForCatalogId(id) {
   return match ? match[1] : null;
 }
 
+function torrentProviderForCatalogId(id) {
+  const match = String(id || '').match(/^onlyporn_torrent_([a-z0-9-]+)$/);
+  return match ? match[1] : null;
+}
+
+function tubeSiteForCatalogId(id) {
+  const match = String(id || '').match(/^onlyporn_tube_([a-z0-9_]+)$/);
+  return match ? match[1] : null;
+}
+
 function metadataSceneId(scene) {
   return `${scene.provider}-scene:${encodeURIComponent(scene.id)}`;
 }
@@ -431,12 +441,17 @@ function placeholderPosterSvg(title) {
   return svg;
 }
 
-function placeholderPosterUrl(req, title) {
+function placeholderPosterUrl(req, title, { source = '', resolution = '' } = {}) {
   // Nuvio clients commonly reject SVG/data-URI posters. Use a conventional
-  // PNG placeholder for unmatched adult releases; real source/Cinemeta posters
-  // are still preferred before this fallback.
-  const label = encodeURIComponent(String(title || 'Torrentz').slice(0, 70));
-  return `https://placehold.co/300x450/171923/f4f4f5.png?text=${label}`;
+  // PNG card with site + quality badge when no real poster is available.
+  const badge = [source, resolution && resolution !== 'other' ? resolution.toUpperCase() : '']
+    .filter(Boolean)
+    .join(' • ');
+  const bg = resolution === '2160p' ? '240a19' : (resolution === '1080p' ? '151a2e' : '171923');
+  const fg = resolution === '2160p' ? 'ff82b2' : 'f4f4f5';
+  const cleanTitle = String(title || 'OnlyPorn').slice(0, 60);
+  const label = encodeURIComponent(badge ? `${badge}\n${cleanTitle}` : cleanTitle);
+  return `https://placehold.co/300x450/${bg}/${fg}.png?text=${label}`;
 }
 
 /**
@@ -472,11 +487,15 @@ function buildCatalogMetas(torrents, type, catalog, req) {
     }
     cache.set(`torrent-group:${groupId}`, variants, CATALOG_TORRENT_TTL);
 
+    const bestRes = normalizeResolution(info.parsed?.resolution);
     const meta = {
       id: `torrentz-group:${groupId}`,
       type: type || 'movie',
       name: info.label || first.rawTitle,
-      poster: hit?.poster || first.poster || placeholderPosterUrl(req, info.label || first.rawTitle),
+      poster: hit?.poster || first.poster || placeholderPosterUrl(req, info.label || first.rawTitle, {
+        source: first.source || '',
+        resolution: bestRes
+      }),
       posterShape: 'poster',
       description: `${variants.length} quality options | Best: ${formatSize(Math.max(...variants.map(t => t.sizeBytes || 0)))} | ⚙️ ${first.source}`
     };
@@ -703,12 +722,49 @@ async function handleTubeSiteStreams(req, res, configStr, siteId) {
 app.get('/:config/tube/:site/stream/:type/:id.json', (req, res) =>
   handleTubeSiteStreams(req, res, req.params.config, req.params.site));
 
+async function handleTubeHubCatalog(req, res, configStr) {
+  const { id, extra } = req.params;
+  const config = decodeConfig(configStr);
+  const siteId = tubeSiteForCatalogId(id);
+  if (!siteId || !(config.tubeSites || []).includes(siteId)) {
+    return res.json({ metas: [] });
+  }
+
+  const parsedExtra = parseCatalogExtra(req, extra);
+  const searchQuery = String(req.query.search || parsedExtra.search || '').trim();
+  const skip = Math.max(0, parseInt(req.query.skip || parsedExtra.skip, 10) || 0);
+
+  try {
+    const metas = await tubehub.searchSite(siteId, searchQuery, skip);
+    return res.json({ metas: Array.isArray(metas) ? metas : [] });
+  } catch (error) {
+    console.warn(`[TubeHub] ${siteId} catalog failed: ${error.message}`);
+    return res.json({ metas: [] });
+  }
+}
+
+async function handleTubeHubMeta(req, res) {
+  try {
+    const rawId = String(req.params.id || '');
+    if (!rawId.startsWith('tube:')) return res.status(404).json({ meta: null });
+    const meta = await tubehub.getTubeMeta(rawId);
+    if (!meta) return res.status(404).json({ meta: null });
+    return res.json({ meta });
+  } catch (error) {
+    console.warn(`[TubeHub] meta lookup failed: ${error.message}`);
+    return res.status(404).json({ meta: null });
+  }
+}
+
 async function handleTubeHubStreams(req, res, configStr) {
   const config = decodeConfig(configStr);
   const selectedSites = (config.tubeSites || []).filter(site => tubehub.TUBE_SITE_IDS.includes(site));
   if (selectedSites.length === 0) return res.json({ streams: [] });
 
   try {
+    if (String(req.params.id || '').startsWith('tube:')) {
+      return res.json({ streams: await tubehub.getTubeStreams(req.params.id) });
+    }
     let scene = null;
     const metadataId = parseMetadataSceneId(req.params.id);
     if (metadataId) {
@@ -725,6 +781,12 @@ async function handleTubeHubStreams(req, res, configStr) {
   }
 }
 
+app.get('/:config/tube/catalog/:type/:id.json', (req, res) =>
+  handleTubeHubCatalog(req, res, req.params.config));
+app.get('/:config/tube/catalog/:type/:id/:extra.json', (req, res) =>
+  handleTubeHubCatalog(req, res, req.params.config));
+app.get('/:config/tube/meta/:type/:id.json', (req, res) =>
+  handleTubeHubMeta(req, res));
 app.get('/:config/tube/stream/:type/:id.json', (req, res) =>
   handleTubeHubStreams(req, res, req.params.config));
 
@@ -734,6 +796,7 @@ async function handleCatalog(req, res, configStr) {
   const config = decodeConfig(configStr);
   const parsedExtra = parseCatalogExtra(req, extra);
   const metadataSource = metadataSourceForCatalogId(id);
+  const torrentProvider = torrentProviderForCatalogId(id);
   let searchQuery = req.query.search || parsedExtra.search || '';
   searchQuery = String(searchQuery || '').trim();
   const genre = String(req.query.genre || parsedExtra.genre || '').trim();
@@ -743,16 +806,17 @@ async function handleCatalog(req, res, configStr) {
   if (!searchQuery) {
     if (metadataSource) {
       searchQuery = '';
-    } else if (id === 'torrentz_xxx') {
+    } else if (torrentProvider || id === 'torrentz_xxx') {
       searchQuery = '1080p';
     } else {
       searchQuery = type === 'movie' ? '2024' : (type === 'series' ? 'S01E01' : '1080p');
     }
   }
 
-  console.log(`[Catalog Search] Querying ${metadataSource || 'torrent'} catalog for: "${genre || searchQuery}" (${type}${page > 1 ? `, page ${page}` : ''})`);
+  const targetProviders = torrentProvider ? [torrentProvider] : config.providers;
+  console.log(`[Catalog Search] Querying ${metadataSource || torrentProvider || 'torrent'} catalog for: "${genre || searchQuery}" (${type}${page > 1 ? `, page ${page}` : ''})`);
 
-  const isAdult = type === 'other' || /xxx/i.test(id);
+  const isAdult = Boolean(torrentProvider) || type === 'other' || /xxx/i.test(id);
   const activeMetadataSources = metadataSource &&
     (config.metadataSources || []).includes(metadataSource) &&
     config.metadataApiKeys?.[metadataSource]
@@ -765,7 +829,7 @@ async function handleCatalog(req, res, configStr) {
     type,
     id,
     cacheQueryKey,
-    config.providers,
+    targetProviders,
     activeMetadataSources,
     config.metadataApiKeys
   );
@@ -797,11 +861,12 @@ async function handleCatalog(req, res, configStr) {
     // Run Cinemeta and the scrapers together. Adult titles are very unlikely to
     // exist in Cinemeta, so skipping that lookup saves several seconds there.
     const [torrents, catalog] = await Promise.all([
-      scrapers.searchAll(searchQuery, config.providers),
+      scrapers.searchAll(searchQuery, targetProviders),
       isAdult ? Promise.resolve([]) : searchCatalog(type, searchQuery).catch(() => [])
     ]);
 
-    const metas = buildCatalogMetas(torrents, type, catalog, req).slice(0, 50);
+    const allMetas = buildCatalogMetas(torrents, type, catalog, req);
+    const metas = skip > 0 ? allMetas.slice(skip, skip + 50) : allMetas.slice(0, 50);
     cache.set(responseKey, metas, metas.length > 0 ? CATALOG_TTL : EMPTY_CATALOG_TTL);
     res.json({ metas });
   } catch (err) {

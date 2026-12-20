@@ -101,12 +101,12 @@ test('configuration page exposes both provider actions and the manifest URL', as
   }
   assert.match(html, /Adult Metadata Catalogs/);
   assert.match(html, /Base64 is not encryption/);
-  assert.match(html, /Direct Video Sites \(TubeHub\)/);
+  assert.match(html, /OnlyPorn TubeHubs/);
   assert.match(html, /tubeInstallLinks/);
   assert.match(html, /tube-install-url/);
   assert.match(html, /Copy URL/);
-  assert.match(html, /Install Torrentz \(Torrents\)/);
-  assert.match(html, /Install TubeHub \(Selected Websites\)/);
+  assert.match(html, /Install OnlyPorn Torrentz/);
+  assert.match(html, /Install OnlyPorn TubeHubs/);
   assert.match(html, /off = send through Debrid/);
   for (const site of ['xhamster', 'xhamster_4k', 'xvideos', 'redtube', 'tube8']) {
     assert.match(html, new RegExp(`tubesite-${site}`));
@@ -126,9 +126,9 @@ test('configured Stash-Box sources add independent named catalogs to the manifes
   const { status, body } = await getJson(`/${config}/manifest.json`);
 
   assert.equal(status, 200);
-  assert.deepEqual(body.catalogs.map(catalog => catalog.name), [
-    'Torrentz: PornDB',
-    'Torrentz: StashDB'
+  assert.deepEqual(body.catalogs.slice(0, 2).map(catalog => catalog.name), [
+    'OnlyPorn: PornDB',
+    'OnlyPorn: StashDB'
   ]);
   assert.deepEqual(body.catalogs.slice(0, 2).map(catalog => catalog.id), ['torrentz_tpdb', 'torrentz_stashdb']);
   assert.ok(body.idPrefixes.includes('tpdb-scene:'));
@@ -523,12 +523,18 @@ test('configuration produces one torrent addon and one combined TubeHub addon', 
   const torrent = await getJson(`/${config}/manifest.json`);
 
   assert.equal(tubeHub.status, 200);
-  assert.equal(tubeHub.body.name, 'TubeHub');
+  assert.equal(tubeHub.body.name, 'OnlyPorn TubeHubs');
   assert.equal(tubeHub.body.id, 'community.torrentz.tubehub');
-  assert.deepEqual(tubeHub.body.resources, ['stream']);
+  assert.deepEqual(tubeHub.body.resources, ['catalog', 'meta', 'stream']);
+  assert.deepEqual(tubeHub.body.catalogs.map(c => c.id), [
+    'onlyporn_tube_xhamster',
+    'onlyporn_tube_xhamster_4k',
+    'onlyporn_tube_xvideos'
+  ]);
   assert.equal(legacySite.body.name, 'xHamster (HD)');
   assert.equal(disabledTubeHub.status, 404);
   assert.equal(torrent.body.id, 'community.torrentz.addon');
+  assert.equal(torrent.body.name, 'OnlyPorn Torrentz');
   assert.ok(!torrent.body.catalogs.some(catalog => /xHamster|xVideos|Tube8/.test(catalog.name)));
 });
 
@@ -706,5 +712,66 @@ test('multiple Debrid providers check cache in parallel and route playback per p
   } finally {
     debrid.checkCache = originalCheckCache;
     debrid.resolveStream = originalResolveStream;
+  }
+});
+
+test('OnlyPorn per-site torrent and TubeHub catalogs support Home browse and direct site search', async () => {
+  const originalScrape = scrapers.searchAll;
+  const originalTubeSite = tubehub.searchSite;
+  const originalTubeStreams = tubehub.getTubeStreams;
+  const seenTorrentCalls = [];
+  const seenTubeCalls = [];
+
+  scrapers.searchAll = async (query, providers) => {
+    seenTorrentCalls.push({ query, providers });
+    return [{
+      rawTitle: 'Tushy.26.11.20.Alice.Wild.2160p.MP4',
+      infoHash: '1111222233334444555566667777888899990000',
+      sizeBytes: 3 * 1024 * 1024 * 1024,
+      seeders: 120,
+      source: 'PornoLab'
+    }];
+  };
+  tubehub.searchSite = async (siteId, query, skip) => {
+    seenTubeCalls.push({ siteId, query, skip });
+    return [{
+      id: 'tube:pornhub:https%3A%2F%2Fpornhub.com%2Fview%3Fkey%3D123',
+      type: 'movie',
+      name: 'Alice Wild Official Video',
+      poster: 'https://cdn.example.com/thumb.jpg'
+    }];
+  };
+  tubehub.getTubeStreams = async () => ([
+    { name: 'Pornhub (HD) (proxy)', url: 'https://tubehub-addon.onrender.com/proxy?url=abc' }
+  ]);
+
+  const config = encodeConfig({ providers: ['pornolab', 'tpb'], tubeSites: ['pornhub'] });
+  try {
+    const torrentHome = await getJson(`/${config}/catalog/movie/onlyporn_torrent_pornolab.json`);
+    assert.equal(torrentHome.status, 200);
+    assert.equal(torrentHome.body.metas.length, 1);
+    assert.deepEqual(seenTorrentCalls[0].providers, ['pornolab']);
+
+    const torrentSearch = await getJson(`/${config}/catalog/movie/onlyporn_torrent_pornolab/search=alice%20wild.json`);
+    assert.equal(torrentSearch.status, 200);
+    assert.equal(seenTorrentCalls[1].query, 'alice wild');
+    assert.deepEqual(seenTorrentCalls[1].providers, ['pornolab']);
+
+    const tubeHome = await getJson(`/${config}/tube/catalog/movie/onlyporn_tube_pornhub.json`);
+    assert.equal(tubeHome.status, 200);
+    assert.equal(tubeHome.body.metas[0].poster, 'https://cdn.example.com/thumb.jpg');
+    assert.deepEqual(seenTubeCalls[0], { siteId: 'pornhub', query: '', skip: 0 });
+
+    const tubeSearch = await getJson(`/${config}/tube/catalog/movie/onlyporn_tube_pornhub/search=alice.json`);
+    assert.equal(tubeSearch.status, 200);
+    assert.deepEqual(seenTubeCalls[1], { siteId: 'pornhub', query: 'alice', skip: 0 });
+
+    const tubeStream = await getJson(`/${config}/tube/stream/movie/${encodeURIComponent(tubeHome.body.metas[0].id)}.json`);
+    assert.equal(tubeStream.status, 200);
+    assert.equal(tubeStream.body.streams[0].name, 'Pornhub (HD) (proxy)');
+  } finally {
+    scrapers.searchAll = originalScrape;
+    tubehub.searchSite = originalTubeSite;
+    tubehub.getTubeStreams = originalTubeStreams;
   }
 });
