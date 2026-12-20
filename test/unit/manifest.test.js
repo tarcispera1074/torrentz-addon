@@ -8,7 +8,7 @@ test('default manifest is valid and uses the shared version constant', () => {
 
   assert.equal(manifest.version, ADDON_VERSION);
   assert.equal(manifest.id, 'community.torrentz.addon');
-  assert.equal(manifest.name, 'OnlyPorn Torrentz');
+  assert.equal(manifest.name, 'ZPorn Torrents');
   assert.deepEqual(manifest.resources, ['catalog', 'meta', 'stream']);
   assert.deepEqual(manifest.types, ['movie']);
   assert.deepEqual(manifest.catalogs.map(c => c.id), [
@@ -35,11 +35,11 @@ test('porn-only manifest exposes a distinct catalog for each enabled keyed sourc
   });
 
   assert.deepEqual(manifest.catalogs.slice(0, 5).map(catalog => catalog.name), [
-    'OnlyPorn: PornDB',
-    'OnlyPorn: StashDB',
-    'OnlyPorn: JAVStash',
-    'OnlyPorn: PMV Stash',
-    'OnlyPorn: FansDB'
+    'ZPorn: PornDB',
+    'ZPorn: StashDB',
+    'ZPorn: JAVStash',
+    'ZPorn: PMV Stash',
+    'ZPorn: FansDB'
   ]);
   assert.equal(new Set(manifest.catalogs.map(catalog => catalog.id)).size, 9);
   assert.ok(manifest.idPrefixes.includes('tpdb-scene:'));
@@ -51,12 +51,12 @@ test('selected direct video sites share one TubeHub stream addon manifest', () =
   const hd = createTubeSiteManifest(config, 'xhamster');
   const uhd = createTubeSiteManifest(config, 'xhamster_4k');
 
-  assert.equal(tubeHub.name, 'OnlyPorn TubeHubs');
+  assert.equal(tubeHub.name, 'ZPorn WebTubes');
   assert.equal(tubeHub.id, 'community.torrentz.tubehub');
   assert.deepEqual(tubeHub.resources, ['catalog', 'meta', 'stream']);
   assert.deepEqual(tubeHub.catalogs.map(c => c.name), [
-    'OnlyPorn TubeHubs: xHamster (HD)',
-    'OnlyPorn TubeHubs: xHamster (4K)'
+    'ZPorn WebTubes: xHamster (HD)',
+    'ZPorn WebTubes: xHamster (4K)'
   ]);
   assert.ok(tubeHub.idPrefixes.includes('tube:'));
   assert.ok(tubeHub.idPrefixes.includes('stashdb-scene:'));
@@ -90,8 +90,8 @@ test('selected studios generate separate OnlyPorn Home catalogs', () => {
   });
   const studioCats = manifest.catalogs.filter(c => c.id.startsWith('onlyporn_studio_'));
   assert.deepEqual(studioCats.map(c => ({ id: c.id, name: c.name })), [
-    { id: 'onlyporn_studio_tushy', name: 'OnlyPorn: Tushy' },
-    { id: 'onlyporn_studio_babes', name: 'OnlyPorn: Babes' },
-    { id: 'onlyporn_studio_pure_mature', name: 'OnlyPorn: Pure Mature' }
+    { id: 'onlyporn_studio_tushy', name: 'ZPorn: Tushy' },
+    { id: 'onlyporn_studio_babes', name: 'ZPorn: Babes' },
+    { id: 'onlyporn_studio_pure_mature', name: 'ZPorn: Pure Mature' }
   ]);
 });

@@ -96,7 +96,7 @@ function createManifest(config = DEFAULT_CONFIG) {
     .map(({ source, label, hasStudioDirectory }) => ({
       type: 'movie',
       id: `torrentz_${source}`,
-      name: `OnlyPorn: ${label}`,
+      name: `ZPorn: ${label}`,
       extra: hasStudioDirectory
         ? [
             { name: 'search', isRequired: false },
@@ -117,7 +117,7 @@ function createManifest(config = DEFAULT_CONFIG) {
       return {
         type: 'movie',
         id: `onlyporn_studio_${slug}`,
-        name: `OnlyPorn: ${studioName}`,
+        name: `ZPorn: ${studioName}`,
         extra: [
           { name: 'search', isRequired: false },
           { name: 'skip', isRequired: false }
@@ -134,7 +134,7 @@ function createManifest(config = DEFAULT_CONFIG) {
     .map(providerId => ({
       type: 'movie',
       id: `onlyporn_torrent_${providerId}`,
-      name: `OnlyPorn Torrentz: ${TORRENT_PROVIDER_LABELS[providerId]}`,
+      name: `ZPorn Torrents: ${TORRENT_PROVIDER_LABELS[providerId]}`,
       extra: [
         { name: 'search', isRequired: false },
         { name: 'skip', isRequired: false }
@@ -144,8 +144,8 @@ function createManifest(config = DEFAULT_CONFIG) {
   const catalogs = [...metadataCatalogs, ...studioCatalogs, ...torrentCatalogs];
 
   const id = 'community.torrentz.addon';
-  let name = 'OnlyPorn Torrentz';
-  const description = 'OnlyPorn Torrentz — per-site torrent catalogs, scene metadata, and multi-Debrid streams';
+  let name = 'ZPorn Torrents';
+  const description = 'ZPorn Torrents — per-site torrent catalogs, scene metadata, and multi-Debrid streams';
   const types = ['movie'];
 
   const activeDebridIds = getActiveDebridConfigs(config).map(item => item.provider);
@@ -201,7 +201,7 @@ function createTubeHubManifest(config = DEFAULT_CONFIG) {
     .map(siteId => ({
       type: 'movie',
       id: `onlyporn_tube_${siteId}`,
-      name: `OnlyPorn TubeHubs: ${TUBE_SITES[siteId]}`,
+      name: `ZPorn WebTubes: ${TUBE_SITES[siteId]}`,
       extra: [
         { name: 'search', isRequired: false },
         { name: 'skip', isRequired: false }
@@ -211,8 +211,8 @@ function createTubeHubManifest(config = DEFAULT_CONFIG) {
   return {
     id: 'community.torrentz.tubehub',
     version: ADDON_VERSION,
-    name: 'OnlyPorn TubeHubs',
-    description: 'OnlyPorn TubeHubs — browsable Home catalogs and direct video streams from selected tube websites',
+    name: 'ZPorn WebTubes',
+    description: 'ZPorn WebTubes — browsable Home catalogs and direct video streams from selected tube websites',
     resources: ['catalog', 'meta', 'stream'],
     types: ['movie'],
     idPrefixes: [

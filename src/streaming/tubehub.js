@@ -143,7 +143,7 @@ async function resolveTubeItem(siteId, item, matchKind, matchQuery) {
       : (matchKind === 'keyword' ? `Keyword match: ${matchQuery} — verify it is the same scene.` : '');
     const title = [item.name || 'Direct video', selected.title].filter(Boolean).join(' • ');
     const result = [{
-      name: `TubeHub: ${label}${matchKind === 'keyword' ? ' (keyword match)' : ''}`,
+      name: `ZPorn WebTubes: ${label}${matchKind === 'keyword' ? ' (keyword match)' : ''}`,
       title: [title, matchDescription].filter(Boolean).join('\n'),
       url: selected.url,
       ...(selected.behaviorHints ? { behaviorHints: selected.behaviorHints } : {})

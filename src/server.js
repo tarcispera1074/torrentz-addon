@@ -460,7 +460,7 @@ function placeholderPosterUrl(req, title, { source = '', resolution = '' } = {})
     .join(' • ');
   const bg = resolution === '2160p' ? '240a19' : (resolution === '1080p' ? '151a2e' : '171923');
   const fg = resolution === '2160p' ? 'ff82b2' : 'f4f4f5';
-  const cleanTitle = String(title || 'OnlyPorn').slice(0, 60);
+  const cleanTitle = String(title || 'ZPorn').slice(0, 60);
   const label = encodeURIComponent(badge ? `${badge}\n${cleanTitle}` : cleanTitle);
   return `https://placehold.co/300x450/${bg}/${fg}.png?text=${label}`;
 }

@@ -101,12 +101,12 @@ test('configuration page exposes both provider actions and the manifest URL', as
   }
   assert.match(html, /Adult Metadata Catalogs/);
   assert.match(html, /Base64 is not encryption/);
-  assert.match(html, /OnlyPorn TubeHubs/);
+  assert.match(html, /ZPorn WebTubes/);
   assert.match(html, /tubeInstallLinks/);
   assert.match(html, /tube-install-url/);
   assert.match(html, /Copy URL/);
-  assert.match(html, /Install OnlyPorn Torrentz/);
-  assert.match(html, /Install OnlyPorn TubeHubs/);
+  assert.match(html, /Install ZPorn Torrents/);
+  assert.match(html, /Install ZPorn WebTubes/);
   assert.match(html, /off = send through Debrid/);
   for (const site of ['xhamster', 'xhamster_4k', 'xvideos', 'redtube', 'tube8']) {
     assert.match(html, new RegExp(`tubesite-${site}`));
@@ -127,8 +127,8 @@ test('configured Stash-Box sources add independent named catalogs to the manifes
 
   assert.equal(status, 200);
   assert.deepEqual(body.catalogs.slice(0, 2).map(catalog => catalog.name), [
-    'OnlyPorn: PornDB',
-    'OnlyPorn: StashDB'
+    'ZPorn: PornDB',
+    'ZPorn: StashDB'
   ]);
   assert.deepEqual(body.catalogs.slice(0, 2).map(catalog => catalog.id), ['torrentz_tpdb', 'torrentz_stashdb']);
   assert.ok(body.idPrefixes.includes('tpdb-scene:'));
@@ -523,7 +523,7 @@ test('configuration produces one torrent addon and one combined TubeHub addon', 
   const torrent = await getJson(`/${config}/manifest.json`);
 
   assert.equal(tubeHub.status, 200);
-  assert.equal(tubeHub.body.name, 'OnlyPorn TubeHubs');
+  assert.equal(tubeHub.body.name, 'ZPorn WebTubes');
   assert.equal(tubeHub.body.id, 'community.torrentz.tubehub');
   assert.deepEqual(tubeHub.body.resources, ['catalog', 'meta', 'stream']);
   assert.deepEqual(tubeHub.body.catalogs.map(c => c.id), [
@@ -534,7 +534,7 @@ test('configuration produces one torrent addon and one combined TubeHub addon', 
   assert.equal(legacySite.body.name, 'xHamster (HD)');
   assert.equal(disabledTubeHub.status, 404);
   assert.equal(torrent.body.id, 'community.torrentz.addon');
-  assert.equal(torrent.body.name, 'OnlyPorn Torrentz');
+  assert.equal(torrent.body.name, 'ZPorn Torrents');
   assert.ok(!torrent.body.catalogs.some(catalog => /xHamster|xVideos|Tube8/.test(catalog.name)));
 });
 
@@ -567,7 +567,7 @@ test('combined TubeHub addon searches all selected sites when torrents have no m
     assert.deepEqual(sites, ['xhamster', 'xvideos']);
     tubeLookups.push(sites);
     return [{
-      name: 'TubeHub: xHamster (HD)',
+      name: 'ZPorn WebTubes: xHamster (HD)',
       title: '🛡️ auto (HLS)',
       url: 'https://tubehub-addon.onrender.com/proxy/hls.m3u8?url=master',
       behaviorHints: { notWebReady: false }
@@ -586,7 +586,7 @@ test('combined TubeHub addon searches all selected sites when torrents have no m
     const mainResult = await getJson(`/${config}/stream/movie/${encodeURIComponent(sceneId)}.json`);
 
     assert.equal(result.body.streams.length, 2);
-    assert.equal(result.body.streams[0].name, 'TubeHub: xHamster (HD)');
+    assert.equal(result.body.streams[0].name, 'ZPorn WebTubes: xHamster (HD)');
     assert.equal(result.body.streams[1].name, 'TubeHub: xVideos (HD)');
     assert.match(result.body.streams[0].url, /tubehub-addon\.onrender\.com\/proxy/);
     assert.deepEqual(mainResult.body.streams, []);
@@ -626,7 +626,7 @@ test('combined TubeHub addon labels the originating site for metadata scene stre
     assert.equal(scene.title, 'Direct Site Match Example');
     assert.deepEqual(sites, ['xhamster']);
     return [{
-      name: 'TubeHub: xHamster (HD)',
+      name: 'ZPorn WebTubes: xHamster (HD)',
       title: 'Exact title match • 1080p HLS',
       url: 'https://tubehub-addon.onrender.com/proxy?url=https%3A%2F%2Fvideo.example%2Fmaster.m3u8',
       behaviorHints: { notWebReady: false }
@@ -638,7 +638,7 @@ test('combined TubeHub addon labels the originating site for metadata scene stre
     const sceneId = catalog.body.metas[0].id;
     const response = await getJson(`/${config}/tube/stream/movie/${encodeURIComponent(sceneId)}.json`);
     assert.equal(response.body.streams.length, 1);
-    assert.equal(response.body.streams[0].name, 'TubeHub: xHamster (HD)');
+    assert.equal(response.body.streams[0].name, 'ZPorn WebTubes: xHamster (HD)');
     assert.match(response.body.streams[0].url, /tubehub-addon\.onrender\.com\/proxy/);
   } finally {
     stashbox.search = originalSearch;

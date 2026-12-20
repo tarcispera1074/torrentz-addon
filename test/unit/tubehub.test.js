@@ -33,7 +33,7 @@ test('TubeHub exact-title matching returns a proxied stream option first', async
   try {
     const streams = await tubehub.searchForScene({ title: 'The Set Up', performers: ['Sheila Ortega'] }, ['xhamster']);
     assert.ok(streams.length >= 1);
-    assert.equal(streams[0].name, 'TubeHub: xHamster (HD)');
+    assert.equal(streams[0].name, 'ZPorn WebTubes: xHamster (HD)');
     assert.match(streams[0].title, /The Set up[\s\S]*Exact title match/);
     assert.match(streams[0].url, /\/proxy\/hls\.m3u8/);
     assert.equal(requests.filter(url => url.pathname.startsWith('/catalog/')).length, 1);
