@@ -830,7 +830,7 @@ async function handleCatalog(req, res, configStr) {
 
   const isAdult = Boolean(torrentProvider || studioChannel) || type === 'other' || /xxx/i.test(id);
   const studioMetadataSource = studioChannel
-    ? ['tpdb', 'stashdb'].find(src => (config.metadataSources || []).includes(src) && config.metadataApiKeys?.[src]) || null
+    ? ['stashdb', 'tpdb'].find(src => (config.metadataSources || []).includes(src) && config.metadataApiKeys?.[src]) || null
     : null;
   const activeMetadataSources = metadataSource &&
     (config.metadataSources || []).includes(metadataSource) &&

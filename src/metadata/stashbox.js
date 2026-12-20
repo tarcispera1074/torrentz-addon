@@ -69,6 +69,14 @@ const BROWSE_QUERY = `
   }
 `;
 
+const BROWSE_QUERY_STR = `
+  query BrowseScenes($page: Int!, $limit: Int!) {
+    queryScenes(input: { page: $page, per_page: $limit, direction: "DESC", sort: "DATE" }) {
+      scenes { ${SCENE_FIELDS} }
+    }
+  }
+`;
+
 const QUERY_STUDIOS_QUERY = `
   query QueryStudios($name: String!) {
     queryStudios(input: { name: $name, page: 1, per_page: 10 }) {
@@ -80,6 +88,14 @@ const QUERY_STUDIOS_QUERY = `
 const BROWSE_STUDIO_SCENES_QUERY = `
   query BrowseStudioScenes($studioId: ID!, $page: Int!, $limit: Int!) {
     queryScenes(input: { studios: { value: [$studioId], modifier: INCLUDES }, page: $page, per_page: $limit, direction: DESC, sort: DATE }) {
+      scenes { ${SCENE_FIELDS} }
+    }
+  }
+`;
+
+const BROWSE_STUDIO_SCENES_QUERY_STR = `
+  query BrowseStudioScenes($studioId: ID!, $page: Int!, $limit: Int!) {
+    queryScenes(input: { studios: { value: [$studioId], modifier: INCLUDES }, page: $page, per_page: $limit, direction: "DESC", sort: "DATE" }) {
       scenes { ${SCENE_FIELDS} }
     }
   }
@@ -158,7 +174,9 @@ function extractScenes(response, operation) {
 
   const result = response?.data?.[operation];
   if (Array.isArray(result)) return result;
-  if (Array.isArray(result?.scenes)) return result.scenes;
+  if (result && typeof result === 'object' && 'scenes' in result) {
+    return Array.isArray(result.scenes) ? result.scenes : [];
+  }
   return result ? [result] : [];
 }
 
@@ -178,7 +196,7 @@ async function postGraphQL(source, token, query, variables) {
 }
 
 function isSchemaCompatibilityError(error) {
-  return /cannot query field|unknown argument|unknown type|does not exist|not defined/i.test(error.message || '');
+  return /cannot query field|unknown argument|unknown type|does not exist|not defined|String cannot represent a non string value/i.test(error.message || '');
 }
 
 async function findStudioId(source, token, studioName) {
@@ -229,12 +247,22 @@ async function browseByStudio(source, token, studioName, { page = 1, limit = 25 
       let rawScenes = [];
 
       if (studioId) {
-        const response = await postGraphQL(source, apiKey, BROWSE_STUDIO_SCENES_QUERY, {
-          studioId,
-          page: safePage,
-          limit: safeLimit
-        });
-        rawScenes = extractScenes(response, 'queryScenes');
+        try {
+          const response = await postGraphQL(source, apiKey, BROWSE_STUDIO_SCENES_QUERY, {
+            studioId,
+            page: safePage,
+            limit: safeLimit
+          });
+          rawScenes = extractScenes(response, 'queryScenes');
+        } catch (error) {
+          if (!isSchemaCompatibilityError(error)) throw error;
+          const response = await postGraphQL(source, apiKey, BROWSE_STUDIO_SCENES_QUERY_STR, {
+            studioId,
+            page: safePage,
+            limit: safeLimit
+          });
+          rawScenes = extractScenes(response, 'queryScenes');
+        }
       }
 
       if (rawScenes.length === 0 && safePage === 1) {
@@ -276,11 +304,35 @@ async function search(source, token, term, limit = 25, page = 1) {
     try {
       let rawScenes;
       if (!query) {
-        const response = await postGraphQL(source, apiKey, BROWSE_QUERY, {
-          page: safePage,
-          limit: Math.max(1, Math.min(50, limit))
-        });
-        rawScenes = extractScenes(response, 'queryScenes');
+        try {
+          const response = await postGraphQL(source, apiKey, BROWSE_QUERY, {
+            page: safePage,
+            limit: Math.max(1, Math.min(50, limit))
+          });
+          rawScenes = extractScenes(response, 'queryScenes');
+        } catch (error) {
+          if (!isSchemaCompatibilityError(error)) throw error;
+          const response = await postGraphQL(source, apiKey, BROWSE_QUERY_STR, {
+            page: safePage,
+            limit: Math.max(1, Math.min(50, limit))
+          });
+          rawScenes = extractScenes(response, 'queryScenes');
+        }
+        if (rawScenes.length === 0) {
+          const fallbackTerm = 'hot';
+          try {
+            rawScenes = extractScenes(
+              await postGraphQL(source, apiKey, SEARCH_QUERY, { term: fallbackTerm, limit: Math.max(1, Math.min(50, limit)) }),
+              'searchScenes'
+            );
+          } catch (error) {
+            if (!isSchemaCompatibilityError(error)) throw error;
+            rawScenes = extractScenes(
+              await postGraphQL(source, apiKey, LEGACY_SEARCH_QUERY, { term: fallbackTerm, limit: Math.max(1, Math.min(50, limit)) }),
+              'searchScene'
+            );
+          }
+        }
       } else {
         try {
           rawScenes = extractScenes(
