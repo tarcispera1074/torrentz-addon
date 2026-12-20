@@ -99,4 +99,21 @@ test('keyword fallback rejects same-performer results that do not resemble the s
     ),
     true
   );
+  assert.equal(
+    tubehub.sceneKeywordMatch(
+      { title: 'Step Mom Secret', studio: 'Pure Mature', date: '2026-11-20', performers: ['Jane Doe'] },
+      'PureMature 26 11 20 Jane Doe XXX 1080p'
+    ),
+    true
+  );
+});
+
+test('Torrentz and TubeHub manifests accept external porndb, stash, javstash, and jstrm IDs', () => {
+  const { createManifest, createTubeHubManifest } = require('../../src/manifest');
+  const mainManifest = createManifest({ tubeSites: ['pornhub'] });
+  const tubeManifest = createTubeHubManifest({ tubeSites: ['pornhub'] });
+  for (const prefix of ['porndb:', 'stash:', 'javstash:', 'jstrm:']) {
+    assert.ok(mainManifest.idPrefixes.includes(prefix), `main missing ${prefix}`);
+    assert.ok(tubeManifest.idPrefixes.includes(prefix), `tube missing ${prefix}`);
+  }
 });

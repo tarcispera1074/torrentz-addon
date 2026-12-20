@@ -114,7 +114,11 @@ function createManifest(config = DEFAULT_CONFIG) {
       'stashdb-scene:',
       'javstash-scene:',
       'pmvstash-scene:',
-      'fansdb-scene:'
+      'fansdb-scene:',
+      'porndb:',
+      'stash:',
+      'javstash:',
+      'jstrm:'
     ],
     catalogs,
     behaviorHints: {
@@ -140,7 +144,11 @@ function createTubeHubManifest(config = DEFAULT_CONFIG) {
       'stashdb-scene:',
       'javstash-scene:',
       'pmvstash-scene:',
-      'fansdb-scene:'
+      'fansdb-scene:',
+      'porndb:',
+      'stash:',
+      'javstash:',
+      'jstrm:'
     ],
     behaviorHints: { configurable: true, configurationRequired: false }
   };
@@ -163,7 +171,11 @@ function createTubeSiteManifest(config = DEFAULT_CONFIG, siteId) {
       'stashdb-scene:',
       'javstash-scene:',
       'pmvstash-scene:',
-      'fansdb-scene:'
+      'fansdb-scene:',
+      'porndb:',
+      'stash:',
+      'javstash:',
+      'jstrm:'
     ],
     behaviorHints: { configurable: true, configurationRequired: false }
   };

@@ -103,14 +103,81 @@ function groupKeyLabel(key) {
 }
 
 const METADATA_SCENE_ID_RE = /^(tpdb|stashdb|javstash|pmvstash|fansdb)-scene:(.+)$/;
+const EXTERNAL_METADATA_ID_RE = /^(porndb|stash|javstash):(.+)$/;
+const EXTERNAL_METADATA_SOURCE_MAP = {
+  porndb: 'tpdb',
+  stash: 'stashdb',
+  javstash: 'javstash'
+};
 
 function parseMetadataSceneId(id) {
-  const match = String(id || '').match(METADATA_SCENE_ID_RE);
-  if (!match) return null;
+  const raw = String(id || '');
+  const match = raw.match(METADATA_SCENE_ID_RE);
+  if (match) {
+    try {
+      return { source: match[1], sceneId: decodeURIComponent(match[2]) };
+    } catch (err) {
+      return { source: match[1], sceneId: match[2] };
+    }
+  }
+
+  const extMatch = raw.match(EXTERNAL_METADATA_ID_RE);
+  if (extMatch) {
+    const source = EXTERNAL_METADATA_SOURCE_MAP[extMatch[1]];
+    try {
+      return { source, sceneId: decodeURIComponent(extMatch[2]) };
+    } catch (err) {
+      return { source, sceneId: extMatch[2] };
+    }
+  }
+  return null;
+}
+
+function parseJstrmSceneId(id) {
+  const raw = String(id || '');
+  if (!raw.startsWith('jstrm:')) return null;
+  const payload = raw.slice('jstrm:'.length).trim();
+  if (!payload || payload.length > 4096) return null;
+
   try {
-    return { source: match[1], sceneId: decodeURIComponent(match[2]) };
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const parsed = JSON.parse(Buffer.from(base64, 'base64').toString('utf8'));
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const rawTitle = String(parsed.t || parsed.title || '').trim();
+    const infoHash = extractInfoHash(parsed.h || parsed.infoHash || '');
+    if (!rawTitle && !infoHash) return null;
+
+    const cleaned = rawTitle
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(/\b(?:XXX|2160p|1080p|720p|480p|4K|UHD|MP4|MKV|HEVC|x264|x265|WEB-DL|WEBRip)\b.*$/i, '')
+      .replace(/[._]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    let studio = '';
+    let date = '';
+    let title = cleaned || rawTitle;
+    const sceneMatch = cleaned.match(/^([A-Za-z0-9]+)\s+(\d{2})\s+(\d{2})\s+(\d{2})\s+(.+)$/);
+    if (sceneMatch) {
+      studio = sceneMatch[1];
+      date = `20${sceneMatch[2]}-${sceneMatch[3]}-${sceneMatch[4]}`;
+      title = sceneMatch[5].trim();
+    }
+
+    return {
+      id: infoHash || payload.slice(0, 32),
+      provider: 'jstrm',
+      providerName: 'TPB 4K',
+      title,
+      rawTitle: rawTitle || title,
+      studio,
+      date,
+      performers: [],
+      infoHash: infoHash || null
+    };
   } catch (err) {
-    return { source: match[1], sceneId: match[2] };
+    return null;
   }
 }
 
@@ -642,10 +709,14 @@ async function handleTubeHubStreams(req, res, configStr) {
   if (selectedSites.length === 0) return res.json({ streams: [] });
 
   try {
+    let scene = null;
     const metadataId = parseMetadataSceneId(req.params.id);
-    if (!metadataId) return res.json({ streams: [] });
-    const records = await getMetadataSceneRecords(metadataId, config);
-    const scene = records.find(record => record.provider === metadataId.source) || records[0];
+    if (metadataId) {
+      const records = await getMetadataSceneRecords(metadataId, config);
+      scene = records.find(record => record.provider === metadataId.source) || records[0] || null;
+    } else {
+      scene = parseJstrmSceneId(req.params.id);
+    }
     if (!scene) return res.json({ streams: [] });
     return res.json({ streams: await tubehub.searchForScene(scene, selectedSites) });
   } catch (error) {
@@ -827,12 +898,17 @@ async function handleStreams(req, res, configStr) {
     let metadataScene = null;
     let metadataMatchKind = 'title';
 
-    // Case A: Stream requested from a Stash-Box catalog scene.
+    // Case A: Stream requested from a Stash-Box catalog scene (or external porndb:/stash:/javstash: ID).
     const metadataId = parseMetadataSceneId(id);
-    if (metadataId) {
-      const records = await getMetadataSceneRecords(metadataId, config);
-      metadataScene = records.find(record => record.provider === metadataId.source) || records[0] || null;
-      if (!metadataScene) return res.json({ streams: [] });
+    const jstrmScene = !metadataId ? parseJstrmSceneId(id) : null;
+    if (metadataId || jstrmScene) {
+      if (metadataId) {
+        const records = await getMetadataSceneRecords(metadataId, config);
+        metadataScene = records.find(record => record.provider === metadataId.source) || records[0] || null;
+        if (!metadataScene) return res.json({ streams: [] });
+      } else {
+        metadataScene = jstrmScene;
+      }
 
       const candidates = metadataTorrentQueries(metadataScene);
       console.log(`[Stream] Searching torrent providers for metadata scene "${metadataScene.title}"`);
@@ -852,6 +928,19 @@ async function handleStreams(req, res, configStr) {
         if (torrents.length > 0) {
           metadataMatchKind = candidate.matchKind;
           break;
+        }
+      }
+
+      if (jstrmScene?.infoHash) {
+        const hashLower = jstrmScene.infoHash.toLowerCase();
+        if (!torrents.some(t => String(t.infoHash).toLowerCase() === hashLower)) {
+          torrents.unshift({
+            rawTitle: jstrmScene.rawTitle,
+            infoHash: jstrmScene.infoHash,
+            sizeBytes: 0,
+            seeders: 1,
+            source: 'TPB 4K'
+          });
         }
       }
     }

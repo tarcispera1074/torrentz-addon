@@ -55,21 +55,38 @@ function keywordMatch(query, itemTitle) {
   return matched >= Math.max(1, Math.ceil(words.length * 0.7));
 }
 
-function sceneKeywordMatch(scene, itemTitle) {
-  const titleWords = normalizeTitle(scene?.title)
-    .split(' ')
-    .filter(word => word.length > 1 && !TITLE_STOP_WORDS.has(word));
-  if (titleWords.length === 0) return false;
+function releaseDateToken(dateStr) {
+  const m = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1].slice(2)} ${m[2]} ${m[3]}` : '';
+}
 
+function sceneKeywordMatch(scene, itemTitle) {
   const normalizedItem = normalizeTitle(itemTitle);
-  const itemWords = new Set(normalizedItem.split(' '));
-  const overlap = titleWords.filter(word => itemWords.has(word)).length / titleWords.length;
-  const castMatch = (scene.performers || []).some(name => {
+  if (!normalizedItem) return false;
+
+  const itemCompact = normalizedItem.replace(/\s+/g, '');
+  const studio = normalizeTitle(scene?.studio);
+  const studioCompact = studio.replace(/\s+/g, '');
+  const studioMatch =
+    (studio.length > 2 && normalizedItem.includes(studio)) ||
+    (studioCompact.length > 3 && itemCompact.includes(studioCompact));
+
+  const castMatch = (scene?.performers || []).some(name => {
     const performer = normalizeTitle(name);
     return performer.length > 2 && normalizedItem.includes(performer);
   });
-  const studio = normalizeTitle(scene.studio);
-  const studioMatch = studio.length > 2 && normalizedItem.includes(studio);
+
+  const dateToken = releaseDateToken(scene?.date);
+  const dateMatch = Boolean(dateToken && normalizedItem.includes(dateToken));
+  if (studioMatch && dateMatch && (castMatch || !scene?.performers?.length)) return true;
+
+  const titleWords = normalizeTitle(scene?.title)
+    .split(' ')
+    .filter(word => word.length > 1 && !TITLE_STOP_WORDS.has(word));
+  if (titleWords.length === 0) return studioMatch && (castMatch || dateMatch);
+
+  const itemWords = new Set(normalizedItem.split(' '));
+  const overlap = titleWords.filter(word => itemWords.has(word)).length / titleWords.length;
 
   // Keyword-only results must still resemble the selected scene; matching a
   // performer by itself would mix in that performer's unrelated videos.
@@ -82,12 +99,17 @@ function keywordQueries(scene) {
   const queries = [];
   const code = String(scene.code || '').trim();
   if (/^[A-Z0-9]{2,12}-\d{2,6}$/i.test(code)) queries.push(code);
+  const studio = String(scene.studio || '').trim();
+  const title = String(scene.title || '').trim();
+  const firstPerformer = (scene.performers || []).find(Boolean);
   for (const performer of (scene.performers || []).slice(0, 2)) {
     if (performer) queries.push(String(performer));
   }
-  if (scene.studio) queries.push(String(scene.studio));
+  if (studio && title) queries.push(`${studio} ${title}`);
+  if (studio && firstPerformer) queries.push(`${studio} ${firstPerformer}`);
+  if (studio) queries.push(studio);
   if (!(scene.performers || []).length) {
-    const prefix = String(scene.title || '').split(/\s+/).slice(0, 2).join(' ');
+    const prefix = title.split(/\s+/).slice(0, 2).join(' ');
     if (prefix) queries.push(prefix);
   }
   return [...new Set(queries.map(query => query.trim()).filter(Boolean))];
