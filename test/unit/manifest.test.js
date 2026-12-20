@@ -82,3 +82,16 @@ test('manifest name joins multiple configured Debrid provider names', () => {
 
   assert.ok(manifest.name.endsWith('[Real-Debrid + TorBox]'), manifest.name);
 });
+
+test('selected studios generate separate OnlyPorn Home catalogs', () => {
+  const manifest = createManifest({
+    ...DEFAULT_CONFIG,
+    studios: ['Tushy', 'Babes', 'Pure Mature']
+  });
+  const studioCats = manifest.catalogs.filter(c => c.id.startsWith('onlyporn_studio_'));
+  assert.deepEqual(studioCats.map(c => ({ id: c.id, name: c.name })), [
+    { id: 'onlyporn_studio_tushy', name: 'OnlyPorn: Tushy' },
+    { id: 'onlyporn_studio_babes', name: 'OnlyPorn: Babes' },
+    { id: 'onlyporn_studio_pure_mature', name: 'OnlyPorn: Pure Mature' }
+  ]);
+});

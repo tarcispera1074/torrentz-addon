@@ -15,7 +15,7 @@ const {
   normalizeResolution
 } = require('./utils/parser');
 const { streamsCacheKey, debridFlagsCacheKey, normalizeProviders } = require('./utils/cacheKeys');
-const { createManifest, createTubeHubManifest, createTubeSiteManifest } = require('./manifest');
+const { createManifest, createTubeHubManifest, createTubeSiteManifest, STUDIO_DIRECTORY, studioSlug } = require('./manifest');
 const cache = require('./utils/cache');
 
 const app = express();
@@ -194,6 +194,17 @@ function torrentProviderForCatalogId(id) {
 function tubeSiteForCatalogId(id) {
   const match = String(id || '').match(/^onlyporn_tube_([a-z0-9_]+)$/);
   return match ? match[1] : null;
+}
+
+function studioNameForCatalogId(id, config) {
+  const match = String(id || '').match(/^onlyporn_studio_([a-z0-9_]+)$/);
+  if (!match) return null;
+  const slug = match[1];
+  const fromConfig = (config.studios || []).find(name => studioSlug(name) === slug);
+  if (fromConfig) return fromConfig;
+  const fromDir = STUDIO_DIRECTORY.find(name => studioSlug(name) === slug);
+  if (fromDir) return fromDir;
+  return slug.replace(/_/g, ' ');
 }
 
 function metadataSceneId(scene) {
@@ -797,6 +808,7 @@ async function handleCatalog(req, res, configStr) {
   const parsedExtra = parseCatalogExtra(req, extra);
   const metadataSource = metadataSourceForCatalogId(id);
   const torrentProvider = torrentProviderForCatalogId(id);
+  const studioChannel = studioNameForCatalogId(id, config);
   let searchQuery = req.query.search || parsedExtra.search || '';
   searchQuery = String(searchQuery || '').trim();
   const genre = String(req.query.genre || parsedExtra.genre || '').trim();
@@ -804,7 +816,7 @@ async function handleCatalog(req, res, configStr) {
   const page = Math.floor(skip / 25) + 1;
 
   if (!searchQuery) {
-    if (metadataSource) {
+    if (metadataSource || studioChannel) {
       searchQuery = '';
     } else if (torrentProvider || id === 'torrentz_xxx') {
       searchQuery = '1080p';
@@ -814,17 +826,20 @@ async function handleCatalog(req, res, configStr) {
   }
 
   const targetProviders = torrentProvider ? [torrentProvider] : config.providers;
-  console.log(`[Catalog Search] Querying ${metadataSource || torrentProvider || 'torrent'} catalog for: "${genre || searchQuery}" (${type}${page > 1 ? `, page ${page}` : ''})`);
+  console.log(`[Catalog Search] Querying ${metadataSource || (studioChannel ? `studio:${studioChannel}` : torrentProvider || 'torrent')} catalog for: "${genre || searchQuery || studioChannel || ''}" (${type}${page > 1 ? `, page ${page}` : ''})`);
 
-  const isAdult = Boolean(torrentProvider) || type === 'other' || /xxx/i.test(id);
+  const isAdult = Boolean(torrentProvider || studioChannel) || type === 'other' || /xxx/i.test(id);
+  const studioMetadataSource = studioChannel
+    ? ['tpdb', 'stashdb'].find(src => (config.metadataSources || []).includes(src) && config.metadataApiKeys?.[src]) || null
+    : null;
   const activeMetadataSources = metadataSource &&
     (config.metadataSources || []).includes(metadataSource) &&
     config.metadataApiKeys?.[metadataSource]
     ? [metadataSource]
-    : [];
+    : (studioMetadataSource ? [studioMetadataSource] : []);
   const cacheQueryKey = genre
     ? `genre:${genre}|q:${searchQuery}|p:${page}`
-    : (page > 1 ? `${searchQuery}|p:${page}` : searchQuery);
+    : (studioChannel ? `studio:${studioChannel}|q:${searchQuery}|p:${page}` : (page > 1 ? `${searchQuery}|p:${page}` : searchQuery));
   const responseKey = catalogCacheKey(
     type,
     id,
@@ -857,12 +872,30 @@ async function handleCatalog(req, res, configStr) {
     }
   }
 
+  if (studioChannel && studioMetadataSource) {
+    try {
+      const apiKey = config.metadataApiKeys[studioMetadataSource];
+      const scenes = searchQuery
+        ? await stashbox.search(studioMetadataSource, apiKey, `${studioChannel} ${searchQuery}`, 25, page)
+        : await stashbox.browseByStudio(studioMetadataSource, apiKey, studioChannel, { page, limit: 25 });
+      const metas = buildMetadataCatalogMetas(scenes, type, req).slice(0, 50);
+      cache.set(responseKey, metas, metas.length > 0 ? CATALOG_TTL : EMPTY_CATALOG_TTL);
+      return res.json({ metas });
+    } catch (err) {
+      console.error('[Studio Catalog Error]', err.message);
+      return res.json({ metas: [] });
+    }
+  }
+
   try {
     // Run Cinemeta and the scrapers together. Adult titles are very unlikely to
     // exist in Cinemeta, so skipping that lookup saves several seconds there.
+    const effectiveTorrentQuery = studioChannel
+      ? (searchQuery ? `${studioChannel} ${searchQuery}` : studioChannel)
+      : searchQuery;
     const [torrents, catalog] = await Promise.all([
-      scrapers.searchAll(searchQuery, targetProviders),
-      isAdult ? Promise.resolve([]) : searchCatalog(type, searchQuery).catch(() => [])
+      scrapers.searchAll(effectiveTorrentQuery, targetProviders),
+      isAdult ? Promise.resolve([]) : searchCatalog(type, effectiveTorrentQuery).catch(() => [])
     ]);
 
     const allMetas = buildCatalogMetas(torrents, type, catalog, req);

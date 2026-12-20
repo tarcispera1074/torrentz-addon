@@ -10,6 +10,7 @@ const DEFAULT_CONFIG = {
   metadataSources: [],
   metadataApiKeys: {},
   tubeSites: [...DEFAULT_TUBE_SITES],
+  studios: [],
   debridProvider: null, // Legacy single provider ('realdebrid', 'alldebrid', 'premiumize', 'torbox', 'debridlink' or null)
   debridApiKey: '',
   debridProviders: [],
@@ -69,7 +70,8 @@ const ALLOWED_KEYS = new Set([
   'groupByTitle',
   'metadataSources',
   'metadataApiKeys',
-  'tubeSites'
+  'tubeSites',
+  'studios'
 ]);
 
 function safeDecode(value) {
@@ -216,6 +218,25 @@ function sanitizeTubeSites(value) {
     .filter(item => TUBE_SITE_IDS.includes(item)))];
 }
 
+function sanitizeStudios(value) {
+  const list = Array.isArray(value)
+    ? value
+    : (typeof value === 'string' ? value.split(',') : []);
+  const out = [];
+  const seen = new Set();
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const clean = item.replace(/[\r\n\t<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const key = clean.toLowerCase();
+    if (clean && !seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+      if (out.length >= 50) break;
+    }
+  }
+  return out;
+}
+
 /**
  * Keep only known keys and coerce every value to the expected type.
  * This also blocks prototype-pollution style keys from user supplied config.
@@ -249,6 +270,10 @@ function sanitizeConfig(input = {}) {
 
   if (out.tubeSites !== undefined) {
     out.tubeSites = sanitizeTubeSites(out.tubeSites);
+  }
+
+  if (out.studios !== undefined) {
+    out.studios = sanitizeStudios(out.studios);
   }
 
   if (out.debridProvider !== undefined) {

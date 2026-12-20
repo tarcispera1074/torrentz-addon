@@ -463,6 +463,50 @@
       </div>
     </div>
 
+    <!-- Separate Home Catalogs for Channels & Studios -->
+    <div class="section" id="studioCatalogsSection">
+      <div class="section-title">Channels / Studios (Separate Home Catalogs)</div>
+      <div class="helper-text" style="margin-bottom: 0.8rem;">
+        Each selected channel gets its own dedicated Home catalog row in Nuvio (e.g. OnlyPorn: Tushy, OnlyPorn: Babes). Uses PornDB/StashDB when keyed, or searches your torrent sites directly if unkeyed.
+      </div>
+      <div class="provider-actions" aria-label="Channel selection actions">
+        <button type="button" class="provider-action" onclick="setAllStudios(true)">Select all</button>
+        <button type="button" class="provider-action" onclick="setAllStudios(false)">Deselect all</button>
+      </div>
+      <div class="grid-options" id="studioGrid">
+        <label class="checkbox-label"><input type="checkbox" id="studio-tushy" value="Tushy"><span>Tushy</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-tushy_raw" value="Tushy Raw"><span>Tushy Raw</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-babes" value="Babes"><span>Babes</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-pure_mature" value="Pure Mature"><span>Pure Mature</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-vixen" value="Vixen"><span>Vixen</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-blacked" value="Blacked"><span>Blacked</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-blacked_raw" value="Blacked Raw"><span>Blacked Raw</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-deeper" value="Deeper"><span>Deeper</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-slayed" value="Slayed"><span>Slayed</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-brazzers" value="Brazzers"><span>Brazzers</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-naughty_america" value="Naughty America"><span>Naughty America</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-reality_kings" value="Reality Kings"><span>Reality Kings</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-bangbros" value="BangBros"><span>BangBros</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-mofos" value="Mofos"><span>Mofos</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-teamskeet" value="TeamSkeet"><span>TeamSkeet</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-twistys" value="Twistys"><span>Twistys</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-digital_playground" value="Digital Playground"><span>Digital Playground</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-dorcelclub" value="DorcelClub"><span>DorcelClub</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-evil_angel" value="Evil Angel"><span>Evil Angel</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-jules_jordan" value="Jules Jordan"><span>Jules Jordan</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-adult_time" value="Adult Time"><span>Adult Time</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-nubile_films" value="Nubile Films"><span>Nubile Films</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-bellesa_films" value="Bellesa Films"><span>Bellesa Films</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-wicked" value="Wicked"><span>Wicked</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-milfy" value="MILFY"><span>MILFY</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-rocco_siffredi" value="Rocco Siffredi"><span>Rocco Siffredi</span></label>
+        <label class="checkbox-label"><input type="checkbox" id="studio-legalporno" value="LegalPorno"><span>LegalPorno</span></label>
+      </div>
+      <div class="input-group" style="margin-top: 0.75rem;">
+        <input type="text" id="customStudios" placeholder="Extra custom channels (comma-separated, e.g. MyLF, SexArt, Fake Taxi)" oninput="updateInstallLink()">
+      </div>
+    </div>
+
     <!-- Direct video sources from the separate TubeHub/onlyporn-addon service -->
     <div class="section" id="tubeSitesSection">
       <div class="section-title">OnlyPorn TubeHubs</div>
@@ -782,6 +826,13 @@
       updateInstallLink();
     }
 
+    function setAllStudios(selected) {
+      document.querySelectorAll('input[id^="studio-"]').forEach(input => {
+        input.checked = selected;
+      });
+      updateInstallLink();
+    }
+
     function buildConfigObject() {
       const providers = [];
       ['tpb', '1337x', 'limetorrents', 'rargb', 'torlock', 'pussytorrents', 'yourbittorrent2', 'bootytape', 'mypornclub', 'lovetorrent', 'xxxclub', 'pornrips', 'sukebei', 'tokyotosho', 'ffjav', 'rutracker', 'pornolab'].forEach(p => {
@@ -821,6 +872,19 @@
         tubeSites.push(input.value);
       });
 
+      const studios = [];
+      document.querySelectorAll('input[id^="studio-"]:checked').forEach(input => {
+        studios.push(input.value);
+      });
+      const customStudiosVal = (document.getElementById('customStudios')?.value || '').trim();
+      if (customStudiosVal) {
+        customStudiosVal.split(',').map(s => s.trim()).filter(Boolean).forEach(name => {
+          if (!studios.some(existing => existing.toLowerCase() === name.toLowerCase())) {
+            studios.push(name);
+          }
+        });
+      }
+
       const resolutions = [];
       ['2160p', '1080p', '720p', '480p'].forEach(r => {
         if (document.getElementById(`res-${r}`).checked) {
@@ -833,6 +897,7 @@
         metadataSources,
         metadataApiKeys,
         tubeSites,
+        studios,
         debridProviders,
         debridApiKeys,
         debridProvider: debridProviders[0] || null,

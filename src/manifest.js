@@ -75,10 +75,19 @@ const METADATA_CATALOGS = [
   { source: 'fansdb', label: 'FansDB', hasStudioDirectory: false }
 ];
 
+function studioSlug(name) {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
 /**
  * Build the OnlyPorn Torrentz manifest, exposing:
  *   1. Independent browsable/searchable catalogs for each configured Stash-Box source
- *   2. One browsable/searchable Home catalog per enabled torrent provider
+ *   2. Dedicated Home catalogs for each selected Channel / Studio (e.g. OnlyPorn: Tushy)
+ *   3. One browsable/searchable Home catalog per enabled torrent provider
  */
 function createManifest(config = DEFAULT_CONFIG) {
   const sources = new Set(config.metadataSources || []);
@@ -100,6 +109,23 @@ function createManifest(config = DEFAULT_CONFIG) {
           ]
     }));
 
+  const selectedStudios = Array.isArray(config.studios) ? config.studios : [];
+  const studioCatalogs = selectedStudios
+    .map(studioName => {
+      const slug = studioSlug(studioName);
+      if (!slug) return null;
+      return {
+        type: 'movie',
+        id: `onlyporn_studio_${slug}`,
+        name: `OnlyPorn: ${studioName}`,
+        extra: [
+          { name: 'search', isRequired: false },
+          { name: 'skip', isRequired: false }
+        ]
+      };
+    })
+    .filter(Boolean);
+
   const enabledProviders = Array.isArray(config.providers) && config.providers.length > 0
     ? config.providers
     : DEFAULT_CONFIG.providers;
@@ -115,7 +141,7 @@ function createManifest(config = DEFAULT_CONFIG) {
       ]
     }));
 
-  const catalogs = [...metadataCatalogs, ...torrentCatalogs];
+  const catalogs = [...metadataCatalogs, ...studioCatalogs, ...torrentCatalogs];
 
   const id = 'community.torrentz.addon';
   let name = 'OnlyPorn Torrentz';
@@ -238,6 +264,7 @@ module.exports = {
   METADATA_CATALOGS,
   STUDIO_DIRECTORY,
   TORRENT_PROVIDER_LABELS,
+  studioSlug,
   createManifest,
   createTubeHubManifest,
   createTubeSiteManifest
