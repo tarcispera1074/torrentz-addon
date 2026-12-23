@@ -1022,6 +1022,20 @@
             el.checked = cfg.tubeSites.includes(el.value);
           });
         }
+        if (Array.isArray(cfg.studios)) {
+          const studioSet = new Set(cfg.studios.map(s => String(s).trim().toLowerCase()));
+          const checkboxValues = new Set();
+          document.querySelectorAll('input[id^="studio-"]').forEach(el => {
+            const valLower = el.value.toLowerCase();
+            checkboxValues.add(valLower);
+            el.checked = studioSet.has(valLower);
+          });
+          const customStudios = cfg.studios
+            .map(s => String(s).trim())
+            .filter(s => s && !checkboxValues.has(s.toLowerCase()));
+          const customEl = document.getElementById('customStudios');
+          if (customEl) customEl.value = customStudios.join(', ');
+        }
         if (Array.isArray(cfg.metadataSources) || cfg.metadataApiKeys) {
           const sources = new Set(cfg.metadataSources || []);
           const keys = cfg.metadataApiKeys || {};

@@ -2,7 +2,7 @@ const { DEFAULT_CONFIG, getActiveDebridConfigs } = require('./config');
 const debrid = require('./debrid');
 const { TUBE_SITES } = require('./streaming/tube-sites');
 
-const ADDON_VERSION = '1.4.7';
+const ADDON_VERSION = '1.5.0';
 
 const STUDIO_DIRECTORY = [
   'Tushy',
